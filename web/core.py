@@ -245,7 +245,7 @@ def snapshot(conn) -> dict:
 
     return {
         "meta": {
-            "app": "FormaWeb", "version": "1.0.0", "platform": "windows-web",
+            "app": "FormaWeb", "version": "1.1.0", "platform": "windows-web",
             "backupSchemaVersion": 1, "today": db.today_local(),
             "healthAvailable": False, "healthImported": len(health_workouts),
             "storagePath": str(db.db_path()),
