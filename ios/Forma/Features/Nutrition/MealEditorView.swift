@@ -125,7 +125,7 @@ struct MealEditorView: View {
             }
         }
         .sheet(isPresented: $cameraPresented) {
-            FoodCameraView { image in
+            FoodCameraView(onCancel: { cameraPresented = false }) { image in
                 cameraPresented = false
                 Task {
                     do {
@@ -334,9 +334,10 @@ struct FoodEditorView: View {
 }
 
 private struct FoodCameraView: UIViewControllerRepresentable {
+    let onCancel: () -> Void
     let onImage: (UIImage) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onImage: onImage) }
+    func makeCoordinator() -> Coordinator { Coordinator(onImage: onImage, onCancel: onCancel) }
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
@@ -348,9 +349,16 @@ private struct FoodCameraView: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
         let onImage: (UIImage) -> Void
-        init(onImage: @escaping (UIImage) -> Void) { self.onImage = onImage }
+        let onCancel: () -> Void
+        init(onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+            self.onImage = onImage
+            self.onCancel = onCancel
+        }
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage { onImage(image) }
+            if let image = info[.originalImage] as? UIImage { onImage(image) } else { onCancel() }
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
         }
     }
 }
@@ -366,7 +374,7 @@ private enum FoodRecognitionService {
 
     static func recognize(image: UIImage) async throws -> FoodDraft {
         guard let cgImage = image.cgImage else { throw RecognitionError.invalidImage }
-        let observations = try await classify(cgImage: cgImage)
+        let observations = try await classify(cgImage: cgImage, orientation: CGImagePropertyOrientation(image.imageOrientation))
         let labels = observations
             .filter { $0.confidence >= 0.08 }
             .map { $0.identifier.lowercased() }
@@ -386,12 +394,12 @@ private enum FoodRecognitionService {
     /// Runs `VNClassifyImageRequest` on a background queue and bridges it to async/await.
     /// The continuation type is spelled out explicitly, and it is resumed exactly once
     /// from a single `do/catch` because `perform(_:)` is synchronous and fills in `results`.
-    private static func classify(cgImage: CGImage) async throws -> [Classification] {
+    private static func classify(cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> [Classification] {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[Classification], Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 let request = VNClassifyImageRequest()
                 do {
-                    try VNImageRequestHandler(cgImage: cgImage, orientation: .up).perform([request])
+                    try VNImageRequestHandler(cgImage: cgImage, orientation: orientation).perform([request])
                     // `VNClassifyImageRequest.results` is already `[VNClassificationObservation]?`;
                     // no downcast is needed.
                     let results = (request.results ?? []).map {
@@ -407,14 +415,59 @@ private enum FoodRecognitionService {
 
     private static func match(_ label: String) -> Candidate? {
         let catalog: [(Candidate, [String])] = [
+            (Candidate(name: "Ananas", calories: 50, protein: 0.5, carbs: 13, fat: 0.1), ["pineapple"]),
+            (Candidate(name: "Melanzana", calories: 25, protein: 1, carbs: 6, fat: 0.2), ["eggplant", "aubergine"]),
+            (Candidate(name: "Hamburger", calories: 295, protein: 17, carbs: 24, fat: 14), ["hamburger", "cheeseburger", "burger"]),
+            (Candidate(name: "Hot dog", calories: 290, protein: 10, carbs: 23, fat: 18), ["hot_dog", "hot dog", "hotdog"]),
+            (Candidate(name: "Patatine fritte", calories: 312, protein: 3.4, carbs: 41, fat: 15), ["french_fries", "french fries", "fries"]),
+            (Candidate(name: "Gelato", calories: 207, protein: 3.5, carbs: 24, fat: 11), ["ice_cream", "ice cream", "gelato"]),
+            (Candidate(name: "Pizza", calories: 266, protein: 11, carbs: 33, fat: 10), ["pizza"]),
+            (Candidate(name: "Pasta", calories: 157, protein: 5.8, carbs: 31, fat: 0.9), ["pasta", "spaghetti", "macaroni", "noodle"]),
+            (Candidate(name: "Riso", calories: 130, protein: 2.7, carbs: 28, fat: 0.3), ["rice", "risotto"]),
+            (Candidate(name: "Sushi", calories: 143, protein: 6, carbs: 25, fat: 1.5), ["sushi"]),
+            (Candidate(name: "Panino / sandwich", calories: 250, protein: 10, carbs: 30, fat: 9), ["sandwich", "panini"]),
+            (Candidate(name: "Taco / burrito", calories: 226, protein: 9, carbs: 25, fat: 10), ["taco", "burrito"]),
+            (Candidate(name: "Zuppa", calories: 60, protein: 3, carbs: 8, fat: 2), ["soup", "minestrone"]),
+            (Candidate(name: "Insalata", calories: 20, protein: 1.4, carbs: 3.5, fat: 0.2), ["salad", "lettuce"]),
+            (Candidate(name: "Pollo", calories: 165, protein: 31, carbs: 0, fat: 3.6), ["chicken", "poultry"]),
+            (Candidate(name: "Salmone", calories: 208, protein: 20, carbs: 0, fat: 13), ["salmon"]),
+            (Candidate(name: "Pesce", calories: 120, protein: 20, carbs: 0, fat: 4), ["fish", "tuna", "seafood"]),
+            (Candidate(name: "Gamberi", calories: 99, protein: 24, carbs: 0.2, fat: 0.3), ["shrimp", "prawn"]),
+            (Candidate(name: "Bistecca / manzo", calories: 250, protein: 26, carbs: 0, fat: 15), ["steak", "beef"]),
+            (Candidate(name: "Maiale", calories: 242, protein: 27, carbs: 0, fat: 14), ["pork", "ham", "bacon", "sausage"]),
+            (Candidate(name: "Uovo", calories: 143, protein: 12.6, carbs: 1.1, fat: 9.5), ["egg", "omelette", "omelet"]),
+            (Candidate(name: "Formaggio", calories: 350, protein: 25, carbs: 1.3, fat: 27), ["cheese"]),
+            (Candidate(name: "Yogurt", calories: 59, protein: 3.5, carbs: 4.7, fat: 3.3), ["yogurt", "yoghurt"]),
+            (Candidate(name: "Latte", calories: 42, protein: 3.4, carbs: 5, fat: 1), ["milk"]),
+            (Candidate(name: "Pane", calories: 265, protein: 9, carbs: 49, fat: 3.2), ["bread", "bagel", "baguette", "toast"]),
+            (Candidate(name: "Croissant / brioche", calories: 406, protein: 8, carbs: 46, fat: 21), ["croissant", "brioche", "pastry"]),
+            (Candidate(name: "Torta / dolce", calories: 350, protein: 5, carbs: 55, fat: 13), ["cake", "pie", "dessert", "muffin", "cupcake"]),
+            (Candidate(name: "Biscotti", calories: 480, protein: 6, carbs: 65, fat: 20), ["cookie", "biscuit"]),
+            (Candidate(name: "Ciambella", calories: 452, protein: 5, carbs: 51, fat: 25), ["donut", "doughnut"]),
+            (Candidate(name: "Pancake / waffle", calories: 291, protein: 6, carbs: 43, fat: 10), ["pancake", "waffle"]),
+            (Candidate(name: "Cioccolato", calories: 546, protein: 5, carbs: 61, fat: 31), ["chocolate"]),
+            (Candidate(name: "Popcorn", calories: 387, protein: 13, carbs: 78, fat: 4.5), ["popcorn"]),
+            (Candidate(name: "Frutta secca", calories: 600, protein: 18, carbs: 20, fat: 50), ["almond", "walnut", "peanut", "hazelnut", "cashew", "nuts"]),
+            (Candidate(name: "Avocado", calories: 160, protein: 2, carbs: 9, fat: 15), ["avocado"]),
+            (Candidate(name: "Patata", calories: 77, protein: 2, carbs: 17, fat: 0.1), ["potato"]),
+            (Candidate(name: "Pomodoro", calories: 18, protein: 0.9, carbs: 3.9, fat: 0.2), ["tomato"]),
+            (Candidate(name: "Carota", calories: 41, protein: 0.9, carbs: 10, fat: 0.2), ["carrot"]),
+            (Candidate(name: "Broccoli", calories: 34, protein: 2.8, carbs: 7, fat: 0.4), ["broccoli"]),
+            (Candidate(name: "Cetriolo", calories: 15, protein: 0.7, carbs: 3.6, fat: 0.1), ["cucumber"]),
+            (Candidate(name: "Peperone", calories: 31, protein: 1, carbs: 6, fat: 0.3), ["bell_pepper", "bell pepper", "pepper"]),
+            (Candidate(name: "Funghi", calories: 22, protein: 3.1, carbs: 3.3, fat: 0.3), ["mushroom"]),
+            (Candidate(name: "Mais", calories: 96, protein: 3.4, carbs: 21, fat: 1.5), ["corn"]),
             (Candidate(name: "Mela", calories: 52, protein: 0.3, carbs: 14, fat: 0.2), ["apple", "granny smith"]),
             (Candidate(name: "Banana", calories: 89, protein: 1.1, carbs: 23, fat: 0.3), ["banana"]),
-            (Candidate(name: "Pizza", calories: 266, protein: 11, carbs: 33, fat: 10), ["pizza"]),
-            (Candidate(name: "Hamburger", calories: 295, protein: 17, carbs: 24, fat: 14), ["hamburger", "cheeseburger"]),
-            (Candidate(name: "Insalata", calories: 20, protein: 1.4, carbs: 3.5, fat: 0.2), ["salad", "lettuce"]),
-            (Candidate(name: "Uovo", calories: 143, protein: 12.6, carbs: 1.1, fat: 9.5), ["egg"]),
-            (Candidate(name: "Pane", calories: 265, protein: 9, carbs: 49, fat: 3.2), ["bread", "bagel", "baguette"]),
-            (Candidate(name: "Pasta", calories: 157, protein: 5.8, carbs: 31, fat: 0.9), ["pasta", "spaghetti"])
+            (Candidate(name: "Arancia / agrumi", calories: 47, protein: 0.9, carbs: 12, fat: 0.1), ["orange", "lemon", "lime", "citrus", "grapefruit"]),
+            (Candidate(name: "Fragole", calories: 32, protein: 0.7, carbs: 7.7, fat: 0.3), ["strawberry", "strawberries"]),
+            (Candidate(name: "Uva", calories: 69, protein: 0.7, carbs: 18, fat: 0.2), ["grape", "grapes"]),
+            (Candidate(name: "Pera", calories: 57, protein: 0.4, carbs: 15, fat: 0.1), ["pear"]),
+            (Candidate(name: "Pesca", calories: 39, protein: 0.9, carbs: 10, fat: 0.3), ["peach"]),
+            (Candidate(name: "Anguria / melone", calories: 30, protein: 0.6, carbs: 8, fat: 0.2), ["watermelon", "melon", "cantaloupe"]),
+            (Candidate(name: "Ciliegie", calories: 63, protein: 1.1, carbs: 16, fat: 0.2), ["cherry", "cherries"]),
+            (Candidate(name: "Mango", calories: 60, protein: 0.8, carbs: 15, fat: 0.4), ["mango"]),
+            (Candidate(name: "Caffè", calories: 2, protein: 0.3, carbs: 0, fat: 0), ["coffee", "espresso", "cappuccino"])
         ]
         return catalog.first { _, keys in keys.contains { label.contains($0) } }.map(\.0)
     }
@@ -423,6 +476,23 @@ private enum FoodRecognitionService {
         case invalidImage, notRecognized
         var errorDescription: String? {
             switch self { case .invalidImage: "Immagine non valida."; case .notRecognized: "Non ho riconosciuto un alimento. Prova con una foto più ravvicinata e luminosa." }
+        }
+    }
+}
+
+
+extension CGImagePropertyOrientation {
+    init(_ orientation: UIImage.Orientation) {
+        switch orientation {
+        case .up: self = .up
+        case .upMirrored: self = .upMirrored
+        case .down: self = .down
+        case .downMirrored: self = .downMirrored
+        case .left: self = .left
+        case .leftMirrored: self = .leftMirrored
+        case .right: self = .right
+        case .rightMirrored: self = .rightMirrored
+        @unknown default: self = .up
         }
     }
 }

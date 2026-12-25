@@ -40,6 +40,42 @@ CONTENT_TYPES = {
     ".woff2": "font/woff2",
 }
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _host_name(value):
+    """Hostname from a Host/Origin header value, without port or brackets."""
+    if not value:
+        return ""
+    value = value.strip().lower()
+    if "://" in value:
+        value = value.split("://", 1)[1]
+    value = value.split("/", 1)[0]
+    if value.startswith("["):
+        return value[1:].split("]", 1)[0]
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def is_local_request(headers) -> bool:
+    """Reject DNS-rebinding / cross-site calls to the local API.
+
+    The server only listens on 127.0.0.1, but a web page could still try to
+    reach it (or a hostile DNS name could resolve to 127.0.0.1). Require a
+    local Host header, and when the browser sends Origin / Sec-Fetch-Site,
+    require those to be local / same-origin too.
+    """
+    host = _host_name(headers.get("Host"))
+    if host and host not in LOCAL_HOSTS:
+        return False
+    origin = headers.get("Origin")
+    if origin and _host_name(origin) not in LOCAL_HOSTS:
+        return False
+    fetch_site = (headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if fetch_site == "cross-site":
+        return False
+    return True
+
+
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -103,6 +139,9 @@ class Handler(BaseHTTPRequestHandler):
     # MARK: GET
 
     def do_GET(self):
+        if not is_local_request(self.headers):
+            self._error_json(403, "Richiesta non locale rifiutata.")
+            return
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         if path == "/api/ping":
@@ -164,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             base = WEB_DIR.resolve()
             target = (WEB_DIR / rel).resolve()
-            if not str(target).startswith(str(base)) or not target.is_file():
+            if not target.is_relative_to(base) or not target.is_file():
                 self._send_bytes(404, b"Not found", "text/plain; charset=utf-8")
                 return
             mime = CONTENT_TYPES.get(target.suffix.lower(), "application/octet-stream")
@@ -175,6 +214,9 @@ class Handler(BaseHTTPRequestHandler):
     # MARK: POST
 
     def do_POST(self):
+        if not is_local_request(self.headers):
+            self._error_json(403, "Richiesta non locale rifiutata.")
+            return
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         if path == "/api/action":

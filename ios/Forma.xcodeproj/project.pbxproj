@@ -667,6 +667,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Forma;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Forma usa la fotocamera per riconoscere gli alimenti e inserirli nel diario alimentare.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Forma usa la libreria foto solo se scegli un'immagine di un alimento da riconoscere per il diario alimentare.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Forma legge da Apple Salute gli allenamenti registrati con Apple Watch o altre app, insieme a calorie attive, frequenza cardiaca e distanza quando disponibili, per mostrare lo storico e le statistiche solo su questo dispositivo.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -699,6 +700,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Forma;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Forma usa la fotocamera per riconoscere gli alimenti e inserirli nel diario alimentare.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Forma usa la libreria foto solo se scegli un'immagine di un alimento da riconoscere per il diario alimentare.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Forma legge da Apple Salute gli allenamenti registrati con Apple Watch o altre app, insieme a calorie attive, frequenza cardiaca e distanza quando disponibili, per mostrare lo storico e le statistiche solo su questo dispositivo.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
