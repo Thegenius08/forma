@@ -1,0 +1,32 @@
+# macOS / Xcode
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Python / PyInstaller
+__pycache__/
+*.py[cod]
+*.spec
+dist/
+build/
+.venv/
+venv/
+.env
+
+# Eseguibili e artefatti locali
+FormaWeb.exe
+*.pdb
+*.log
+
+# IDE / OS
+.idea/
+.vscode/
+Thumbs.db

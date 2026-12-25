@@ -1,0 +1,4 @@
+# Solo per eseguire dal sorgente o ricostruire l'eseguibile.
+# L'eseguibile FormaWeb.exe è autonomo e non richiede Python.
+reportlab>=4.0
+pyinstaller>=6.0

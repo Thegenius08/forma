@@ -1,0 +1,69 @@
+# Forma
+
+**Forma** è una suite locale per allenamento, alimentazione e analisi dei progressi, composta da due client che condividono lo stesso formato di backup JSON (schema versione 1):
+
+- **`ios/`** — app nativa iPhone in Swift 6 / SwiftUI / SwiftData / HealthKit / Swift Charts (iOS 17+).
+- **`web/`** — web app locale per Windows, avviabile con un singolo eseguibile `.exe`: server HTTP su `127.0.0.1`, database SQLite e interfaccia nel browser.
+
+Nessun account, nessun cloud, nessuna API a pagamento: i dati restano sul dispositivo.
+
+## Struttura
+
+```
+.
+├── ios/                      App iOS (Xcode 16+, Swift 6, iOS 17+)
+│   ├── Forma.xcodeproj
+│   ├── Forma/                App, Models, Services, Support, Features
+│   ├── FormaTests/           Test unitari XCTest
+│   ├── Forma.entitlements    HealthKit (sola lettura)
+│   └── README.md             Setup, funzionalità, architettura, note
+├── web/                      Web app locale Windows
+│   ├── server.py             Server locale 127.0.0.1 + API + avvio browser
+│   ├── core.py / db.py       Dominio e persistenza SQLite
+│   ├── analytics.py          Analisi per export
+│   ├── exports.py            JSON/CSV + import backup
+│   ├── pdf_export.py         Report PDF (ReportLab)
+│   ├── web/                  SPA vanilla JS/CSS (nessuna dipendenza o CDN)
+│   ├── formaweb.ico
+│   ├── requirements.txt      Solo per esecuzione da sorgente / build
+│   └── README.md             Avvio, build exe, funzionalità, limiti
+├── .gitignore
+└── README.md
+```
+
+## Funzionalità principali
+
+- **Allenamento**: schede personalizzate con esercizi, serie, ripetizioni, carichi, recuperi e note; calendario mensile/settimanale/giornaliero; programmazione, spostamento, completamento, salto e giorni di riposo; allenamento attivo con valori realmente eseguiti, timer di recupero, volume e storico dettagliato.
+- **Alimentazione**: più piani con pasti liberi e alimenti con valori inseriti manualmente; calendario alimentare; pasti previsti e realmente consumati separati; quantità effettive, sostituzioni, note; confronto con obiettivi giornalieri facoltativi.
+- **Progressi**: filtri giorno/settimana/mese/anno/personalizzato; frequenza, durata, volume, aderenza, record personali, andamento per esercizio; calorie, macro, medie settimanali/mensili, regolarità dei pasti; grafici con dettaglio.
+- **Apple Watch / Apple Salute**: nell'app iOS lettura tramite HealthKit (sola lettura) con sincronizzazione incrementale, deduplica tramite UUID HealthKit, gestione eliminazioni, dati mancanti mostrati come non registrati. Su Windows HealthKit non è disponibile: FormaWeb consulta gli allenamenti importati tramite backup JSON esportato dall'app iOS.
+- **Esportazione**: PDF professionale con copertina, riepiloghi, tabelle e grafici; CSV con BOM UTF-8, separatore `;`, decimali con virgola (ZIP per report multi-tabella); backup JSON completo e reimportabile, compatibile tra iOS e web.
+- **Privacy**: dati solo locali, nessuna telemetria, opzione di eliminazione dei dati importati o di tutti i dati.
+
+## Avvio
+
+### App iOS
+
+Aprire `ios/Forma.xcodeproj` con Xcode 16 o successivo, impostare il proprio Team nella scheda Signing & Capabilities, verificare la capability HealthKit e avviare su iPhone (iOS 17+). Dettagli in [`ios/README.md`](ios/README.md).
+
+### Web app Windows
+
+Scaricare `FormaWeb.exe` dalla sezione **Releases** di questo repository (oppure eseguire dal sorgente con `python web/server.py`). Doppio clic sull'eseguibile: si apre il browser su `http://127.0.0.1:8765/`. I dati sono salvati in `%APPDATA%\FormaWeb\forma_web.db`. Per chiudere il server: **Impostazioni → Informazioni e note → Chiudi FormaWeb**. Dettagli e istruzioni di build in [`web/README.md`](web/README.md).
+
+## Compatibilità dei backup JSON
+
+Il backup JSON (schema versione 1) usa gli stessi nomi di campo in entrambi i client: può essere esportato dall'app iOS e importato in FormaWeb, e viceversa. L'importazione sostituisce tutti i dati del client dopo conferma. Il backup include schede, sessioni, eventi, piani e giornate alimentari, dati Apple Salute importati con campioni di frequenza cardiaca e obiettivi; non include le preferenze della Home.
+
+## Privacy, salute e limiti
+
+- Forma non fornisce diagnosi, terapie, prescrizioni mediche o nutrizionali e non sostituisce un professionista qualificato.
+- I valori nutrizionali sono esclusivamente quelli inseriti dall'utente: nessuna banca dati esterna, nessuna stima automatica.
+- L'app iOS non scrive in Apple Salute; richiede solo permessi di lettura e spiega le motivazioni.
+- Le statistiche descrivono i dati registrati e non implicano rapporti di causa-effetto tra alimentazione e prestazioni.
+- FormaWeb non accede direttamente ad Apple Salute: i dati Apple Watch arrivano esclusivamente da un backup JSON dell'app iOS.
+
+## Stato di verifica
+
+- **Web app**: testata end-to-end in ambiente Windows con Chrome headless (creazione scheda, programmazione, sessione attiva, timer recupero, piano alimentare, consumo, export PDF/CSV/JSON, import backup, obiettivi, preferenze Home, tema, layout mobile); backend, round-trip JSON e PDF verificati; eseguibile PyInstaller testato.
+- **App iOS**: progetto e file verificati staticamente (parsing sintattico Swift, struttura `project.pbxproj`, scheme, asset); non compilata né eseguita in questo ambiente Windows privo di Xcode. La compilazione e i test XCTest vanno eseguiti in Xcode su macOS.
+- L'eseguibile Windows non è firmato digitalmente: possibili avvisi SmartScreen al primo avvio.
