@@ -162,7 +162,7 @@ async function analyzeFoodPhoto(modal) {
       onProgress: phase => {
         modal.loadingPhase = phase;
         const el = document.getElementById('food-photo-phase');
-        if (el) el.textContent = phase === 'analyzing' ? 'Riconoscimento del piatto in corso.' : 'Caricamento del modello di riconoscimento (solo la prima volta).';
+        if (el) el.textContent = phase === 'analyzing' ? 'Riconoscimento del piatto in corso.' : 'Caricamento dei modelli di riconoscimento (solo la prima volta).';
       },
     });
     if (modal._closed || !state.ui.modals.includes(modal)) return;

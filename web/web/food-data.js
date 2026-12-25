@@ -27,7 +27,7 @@ window.FoodRecognitionDB = [
   {
     "id": "spaghetti_pomodoro",
     "name": "Spaghetti al pomodoro",
-    "prompt": "spaghetti pasta with tomato sauce",
+    "prompt": "spaghetti with tomato sauce and basil on a plate",
     "kcal": 150,
     "protein": 5,
     "carbs": 27,
@@ -49,7 +49,7 @@ window.FoodRecognitionDB = [
   {
     "id": "spaghetti_carbonara",
     "name": "Spaghetti alla carbonara",
-    "prompt": "spaghetti carbonara with egg, cheese and pancetta",
+    "prompt": "spaghetti alla carbonara with egg, cheese and pancetta",
     "kcal": 190,
     "protein": 9,
     "carbs": 21,
@@ -859,5 +859,214 @@ window.FoodRecognitionDB = [
     "fat": 5,
     "portion": 250,
     "category": "Frutta e verdure"
+  },
+  {
+    "id": "torrone",
+    "name": "Torrone",
+    "prompt": "Italian torrone nougat candy with almonds and honey",
+    "kcal": 450,
+    "protein": 10,
+    "carbs": 52,
+    "fat": 21,
+    "portion": 30,
+    "category": "Dolci e colazione"
+  },
+  {
+    "id": "focaccia",
+    "name": "Focaccia",
+    "prompt": "focaccia Italian flatbread with olive oil, rosemary and coarse salt",
+    "kcal": 290,
+    "protein": 8,
+    "carbs": 40,
+    "fat": 11,
+    "portion": 100,
+    "category": "Pane e lievitati"
+  },
+  {
+    "id": "piadina",
+    "name": "Piadina",
+    "prompt": "piadina romagnola flatbread stuffed with prosciutto and cheese",
+    "kcal": 320,
+    "protein": 14,
+    "carbs": 34,
+    "fat": 14,
+    "portion": 180,
+    "category": "Pane e lievitati"
+  },
+  {
+    "id": "bretzel",
+    "name": "Bretzel",
+    "prompt": "soft pretzel bread with coarse salt",
+    "kcal": 340,
+    "protein": 10,
+    "carbs": 68,
+    "fat": 3,
+    "portion": 100,
+    "category": "Pane e lievitati"
+  },
+  {
+    "id": "panettone",
+    "name": "Panettone",
+    "prompt": "panettone Italian Christmas cake with raisins and candied fruit",
+    "kcal": 330,
+    "protein": 6,
+    "carbs": 58,
+    "fat": 9,
+    "portion": 80,
+    "category": "Dolci e colazione"
+  },
+  {
+    "id": "pandoro",
+    "name": "Pandoro",
+    "prompt": "pandoro Italian Christmas cake covered with powdered sugar",
+    "kcal": 380,
+    "protein": 6,
+    "carbs": 52,
+    "fat": 17,
+    "portion": 80,
+    "category": "Dolci e colazione"
+  },
+  {
+    "id": "cereali",
+    "name": "Cereali con latte",
+    "prompt": "a bowl of breakfast cereal with milk and a spoon, corn flakes or muesli",
+    "kcal": 90,
+    "protein": 4.5,
+    "carbs": 13.5,
+    "fat": 2.6,
+    "portion": 250,
+    "category": "Dolci e colazione"
+  },
+  {
+    "id": "polenta",
+    "name": "Polenta",
+    "prompt": "polenta Italian cornmeal porridge",
+    "kcal": 100,
+    "protein": 2,
+    "carbs": 21,
+    "fat": 0.5,
+    "portion": 250,
+    "category": "Primi e piatti"
+  },
+  {
+    "id": "arancini",
+    "name": "Arancini",
+    "prompt": "arancini Sicilian fried rice balls with ragù",
+    "kcal": 230,
+    "protein": 6,
+    "carbs": 28,
+    "fat": 10,
+    "portion": 150,
+    "category": "Primi e piatti"
+  },
+  {
+    "id": "minestrone",
+    "name": "Minestrone",
+    "prompt": "minestrone Italian vegetable soup with beans and pasta",
+    "kcal": 55,
+    "protein": 2.5,
+    "carbs": 8,
+    "fat": 1.5,
+    "portion": 350,
+    "category": "Primi e piatti"
+  },
+  {
+    "id": "paella",
+    "name": "Paella",
+    "prompt": "paella Spanish rice with seafood, chicken and saffron",
+    "kcal": 160,
+    "protein": 9,
+    "carbs": 20,
+    "fat": 4.5,
+    "portion": 350,
+    "category": "Fast food e internazionali"
+  },
+  {
+    "id": "pollo_fritto",
+    "name": "Pollo fritto",
+    "prompt": "crispy fried chicken pieces",
+    "kcal": 260,
+    "protein": 22,
+    "carbs": 12,
+    "fat": 14,
+    "portion": 200,
+    "category": "Fast food e internazionali"
+  },
+  {
+    "id": "poke_bowl",
+    "name": "Poke bowl",
+    "prompt": "poke bowl with rice, raw fish, avocado and vegetables",
+    "kcal": 140,
+    "protein": 9,
+    "carbs": 18,
+    "fat": 3,
+    "portion": 350,
+    "category": "Fast food e internazionali"
+  },
+  {
+    "id": "aglio_olio",
+    "name": "Spaghetti aglio, olio e peperoncino",
+    "prompt": "spaghetti aglio e olio with garlic, olive oil and chili pepper",
+    "kcal": 170,
+    "protein": 5,
+    "carbs": 28,
+    "fat": 5,
+    "portion": 300,
+    "category": "Primi e piatti"
+  },
+  {
+    "id": "vongole",
+    "name": "Spaghetti alle vongole",
+    "prompt": "spaghetti with clams and parsley",
+    "kcal": 160,
+    "protein": 9,
+    "carbs": 24,
+    "fat": 4,
+    "portion": 300,
+    "category": "Primi e piatti"
+  },
+  {
+    "id": "pasta_panna_salmone",
+    "name": "Pasta panna e salmone",
+    "prompt": "pasta with creamy salmon sauce",
+    "kcal": 200,
+    "protein": 10,
+    "carbs": 22,
+    "fat": 8,
+    "portion": 300,
+    "category": "Primi e piatti"
+  },
+  {
+    "id": "crostata",
+    "name": "Crostata",
+    "prompt": "crostata Italian jam tart",
+    "kcal": 350,
+    "protein": 5,
+    "carbs": 55,
+    "fat": 12,
+    "portion": 100,
+    "category": "Dolci e colazione"
+  },
+  {
+    "id": "salame",
+    "name": "Salame",
+    "prompt": "slices of Italian salami",
+    "kcal": 400,
+    "protein": 26,
+    "carbs": 1,
+    "fat": 32,
+    "portion": 60,
+    "category": "Secondi e proteine"
+  },
+  {
+    "id": "mortadella",
+    "name": "Mortadella",
+    "prompt": "thin slices of mortadella Bologna sausage",
+    "kcal": 300,
+    "protein": 16,
+    "carbs": 2,
+    "fat": 25,
+    "portion": 60,
+    "category": "Secondi e proteine"
   }
 ];

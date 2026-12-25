@@ -132,7 +132,7 @@ function renderFoodPhotoModal(modal) {
   } else if (step === 'analyzing') {
     body = `<div class="modal-body">
       ${photoPreview(340)}
-      <div class="row" style="gap:12px;align-items:center"><span class="spinner"></span><div><strong>Analisi della foto…</strong><div class="small muted" id="food-photo-phase" style="margin-top:3px">${esc(modal.loadingPhase === 'analyzing' ? 'Riconoscimento del piatto in corso.' : 'Caricamento del modello di riconoscimento (solo la prima volta).')}</div></div></div>
+      <div class="row" style="gap:12px;align-items:center"><span class="spinner"></span><div><strong>Analisi della foto…</strong><div class="small muted" id="food-photo-phase" style="margin-top:3px">${esc(modal.loadingPhase === 'analyzing' ? 'Riconoscimento del piatto in corso.' : 'Caricamento dei modelli di riconoscimento (solo la prima volta).')}</div></div></div>
       <p class="hint">Elaborazione locale nel browser: la foto non viene caricata su Internet.</p>
     </div>`;
   } else if (step === 'error') {
