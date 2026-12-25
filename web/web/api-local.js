@@ -52,7 +52,7 @@
   function defaultState() {
     return {
       meta: {
-        app: 'FormaWeb', version: '1.1.0', platform: 'static-web', backupSchemaVersion: 1,
+        app: 'FormaWeb', version: '1.2.0', platform: 'static-web', backupSchemaVersion: 1,
         today: todayStr(), healthAvailable: false, healthImported: 0,
         storagePath: 'IndexedDB locale del browser (' + location.host + ')',
       },

@@ -186,12 +186,22 @@ function openModal(modal) {
   state.ui.modals.push(modal);
   renderModals();
 }
+function disposeModal(modal) {
+  if (modal && typeof modal.onClose === 'function') {
+    try { modal.onClose(); } catch (err) { /* risorsa già rilasciata */ }
+  }
+}
+function releaseModals() {
+  for (const modal of state.ui.modals || []) disposeModal(modal);
+  state.ui.modals = [];
+}
 function closeModal() {
-  state.ui.modals.pop();
+  const modal = state.ui.modals.pop();
+  disposeModal(modal);
   renderModals();
 }
 function closeAllModals() {
-  state.ui.modals = [];
+  releaseModals();
   renderModals();
 }
 function confirmModal(opts) {
@@ -200,21 +210,21 @@ function confirmModal(opts) {
 function goTab(tab) {
   state.ui.tab = tab;
   state.ui.detail = null;
-  state.ui.modals = [];
+  releaseModals();
   state.ui.restTimer = null;
   render();
   window.scrollTo(0, 0);
 }
 function openDetail(detail) {
   state.ui.detail = detail;
-  state.ui.modals = [];
+  releaseModals();
   if (detail.type !== 'active') state.ui.restTimer = null;
   render();
   window.scrollTo(0, 0);
 }
 function goBack() {
   const d = state.ui.detail;
-  state.ui.modals = [];
+  releaseModals();
   state.ui.restTimer = null;
   if (!d) { render(); return; }
   if (d.type === 'planEditor') {

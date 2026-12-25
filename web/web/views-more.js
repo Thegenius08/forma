@@ -205,7 +205,7 @@ function renderNutritionDay(dayKey) {
   const st = settings();
   const hasPlan = !!safeDay.planID || planned.length > 0;
   return `${backRowHTML()}
-  <div class="page-head"><div><h1>${esc(weekdayDateYMD(date))}</h1><p class="lead">${parseYMD(date).getFullYear()}${date === todayStr() ? ' · Oggi' : ''}</p></div><div class="actions"><button type="button" class="btn coral sm" data-act="assignPlanDay" data-date="${esc(date)}"${safeDay.planID ? ` data-plan-id="${esc(safeDay.planID)}"` : ''}>${icon('calendar', 15)} ${safeDay.planID ? 'Cambia piano' : 'Assegna piano'}</button></div></div>
+  <div class="page-head"><div><h1>${esc(weekdayDateYMD(date))}</h1><p class="lead">${parseYMD(date).getFullYear()}${date === todayStr() ? ' · Oggi' : ''}</p></div><div class="actions"><button type="button" class="btn primary sm" data-act="openFoodCamera" data-day-key="${esc(dayKey)}" data-date="${esc(date)}">${icon('camera', 15)} Riconosci da foto</button><button type="button" class="btn coral sm" data-act="assignPlanDay" data-date="${esc(date)}"${safeDay.planID ? ` data-plan-id="${esc(safeDay.planID)}"` : ''}>${icon('calendar', 15)} ${safeDay.planID ? 'Cambia piano' : 'Assegna piano'}</button></div></div>
   <div class="card stack" style="margin-bottom:16px">
     <div class="plan-line"><div class="icon-tile coral sm">${icon('utensils', 17)}</div><div class="grow"><small>Piano alimentare</small><strong>${esc(planTitle)}</strong></div></div>
     <div class="day-split"><div><small>Previsto</small><strong>${fmtKcal(totals.planned.calories)}</strong></div><div class="arrow">${icon('arrow-right', 18)}</div><div style="text-align:right"><small>Consumato</small><strong style="color:var(--coral-strong)">${fmtKcal(totals.consumed.calories)}</strong></div></div>
@@ -214,7 +214,7 @@ function renderNutritionDay(dayKey) {
   </div>
   <div class="section-title"><div><h2>Pasti previsti</h2><p>Copia del piano per questo giorno. Puoi modificarli senza cambiare il piano originale.</p></div><button type="button" class="btn sm soft-coral" data-act="addPlannedMeal" data-day-key="${esc(dayKey)}" data-date="${esc(date)}">${icon('plus', 14)} Aggiungi</button></div>
   ${planned.length ? `<div class="stack" style="margin-bottom:16px">${planned.map(m => plannedMealCardHTML(safeDay, m)).join('')}</div>` : `<div class="card tight"><p class="small muted">Nessun pasto previsto per questo giorno. Assegna un piano o aggiungi un pasto manualmente.</p></div>`}
-  <div class="section-title"><div><h2>Pasti consumati</h2><p>Ciò che hai realmente mangiato, separato dai pasti previsti.</p></div><button type="button" class="btn sm primary" data-act="addConsumedMeal" data-day-key="${esc(dayKey)}" data-date="${esc(date)}">${icon('plus', 14)} Aggiungi</button></div>
+  <div class="section-title"><div><h2>Pasti consumati</h2><p>Ciò che hai realmente mangiato, separato dai pasti previsti.</p></div><div class="row wrap"><button type="button" class="btn sm soft-coral" data-act="openFoodCamera" data-day-key="${esc(dayKey)}" data-date="${esc(date)}">${icon('camera', 14)} Riconosci da foto</button><button type="button" class="btn sm primary" data-act="addConsumedMeal" data-day-key="${esc(dayKey)}" data-date="${esc(date)}">${icon('plus', 14)} Aggiungi</button></div></div>
   ${consumed.length ? `<div class="stack">${consumed.map(m => consumedMealCardHTML(safeDay, m)).join('')}</div>` : `<div class="card tight"><p class="small muted">Nessun pasto consumato registrato. Segna un pasto previsto come consumato oppure aggiungi ciò che hai mangiato realmente.</p></div>`}`;
 }
 
@@ -676,7 +676,7 @@ function renderSettings() {
       </section>
 
       <section class="card stack">
-        <div class="row top"><div class="icon-tile blue">${icon('info', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Informazioni e note</h2><div class="small muted" style="margin-top:2px">FormaWeb ${esc(D()?.meta?.version || '1.1.0')} · ${staticMode ? 'Web app nel browser' : 'Web app locale per Windows'}</div></div></div>
+        <div class="row top"><div class="icon-tile blue">${icon('info', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Informazioni e note</h2><div class="small muted" style="margin-top:2px">FormaWeb ${esc(D()?.meta?.version || '1.2.0')} · ${staticMode ? 'Web app nel browser' : 'Web app locale per Windows'}</div></div></div>
         <div class="info-box blue">${icon('info', 17)}<span>${staticMode ? 'FormaWeb è la versione web dell\'app iOS Forma: i dati restano nel browser del dispositivo e non vengono inviati a server esterni.' : 'FormaWeb è la versione web locale dell\'app iOS Forma: si apre nel browser tramite un eseguibile Windows e salva i dati solo sul PC.'} Non fornisce prescrizioni mediche o nutrizionali e non stima valori mancanti.</span></div>
         <p class="hint">I valori nutrizionali sono quelli inseriti manualmente. Le statistiche descrivono i dati registrati e non implicano rapporti di causa-effetto tra alimentazione e prestazioni. In caso di dubbi su salute, alimentazione o allenamento rivolgiti a un professionista qualificato.</p>
         ${staticMode ? '' : `<button type="button" class="btn ghost sm" style="align-self:flex-start" data-act="shutdownApp">${icon('x', 14)} Chiudi FormaWeb</button>`}

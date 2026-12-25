@@ -43,6 +43,7 @@ function renderModal(modal, index) {
     case 'confirm': return renderConfirmModal(modal);
     case 'healthImportBusy': return renderHealthImportBusyModal(modal);
     case 'healthImportConfirm': return renderHealthImportConfirmModal(modal);
+    case 'foodPhoto': return renderFoodPhotoModal(modal);
     case 'exerciseEdit': return renderExerciseModal(modal);
     case 'eventEdit': return renderEventModal(modal);
     case 'assignPlanDay': return renderAssignPlanModal(modal);
@@ -93,6 +94,99 @@ function renderHealthImportConfirmModal(modal) {
     <button type="button" class="btn health" data-act="confirmHealthImport"${modal.busy ? ' disabled' : ''}>${modal.busy ? '<span class="spinner"></span> Importazione…' : `${icon('check', 16)} Importa ${esc(String(r.workoutCount || 0))} ${(r.workoutCount || 0) === 1 ? 'allenamento' : 'allenamenti'}`}</button>
   </div>`;
   return modalShell(modal, { title: 'Importare i dati Apple Salute?', body, footer, size: 'lg' });
+}
+
+const FOOD_PHOTO_MEALS = ['Colazione', 'Spuntino', 'Pranzo', 'Merenda', 'Cena', 'Altro'];
+
+function foodPhotoConfidenceLabel(confidence) {
+  const pct = Math.max(0, Math.min(1, Number(confidence) || 0)) * 100;
+  if (pct >= 10) return `${Math.round(pct)}%`;
+  if (pct >= 0.1) return `${fmtNum(pct, 1)}%`;
+  return '<0,1%';
+}
+
+function renderFoodPhotoModal(modal) {
+  const step = modal.step || 'camera';
+  const subtitle = step === 'result' ? 'Verifica e conferma' : 'Fotocamera o galleria';
+  let body = '';
+  let footer = '';
+  const photoPreview = (max) => modal.photo ? `<div style="border-radius:16px;overflow:hidden;background:#0b0f0e;max-height:${max}px;display:grid;place-items:center"><img src="${modal.photo}" alt="Foto del piatto" style="max-width:100%;max-height:${max}px;display:block"></div>` : '';
+
+  if (step === 'camera') {
+    const camReady = !!modal.cameraReady && !modal.cameraError;
+    body = `<div class="modal-body">
+      <div style="position:relative;background:#0b0f0e;border-radius:16px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center">
+        <video id="food-camera-video" playsinline autoplay muted style="width:100%;height:100%;object-fit:cover;display:${camReady ? 'block' : 'none'}"></video>
+        ${camReady ? '' : `<div style="padding:22px;text-align:center;color:#cbd5d1;max-width:420px">${modal.cameraError ? '' : '<span class="spinner" style="margin:0 auto 10px"></span>'}<div style="font-size:13.5px;line-height:1.45">${esc(modal.cameraError || 'Attivazione fotocamera…')}</div>${modal.cameraError ? '<div class="small" style="margin-top:8px;color:#9fb0aa">Puoi comunque scegliere una foto dalla galleria.</div>' : ''}</div>`}
+      </div>
+      <div class="info-box">${icon('camera', 17)}<span>Inquadra un solo piatto, da vicino e con buona luce. Il riconoscimento è automatico e approssimato: potrai verificare cibo e quantità prima di aggiungerlo.</span></div>
+      <div class="row wrap" style="justify-content:center">
+        <label class="btn soft-blue" style="cursor:pointer">${icon('upload', 16)} Scegli dalla galleria<input type="file" id="food-photo-file" accept="image/*" data-change="foodPhotoFile" hidden></label>
+        ${modal.cameraError ? `<button type="button" class="btn ghost" data-act="retryFoodCamera">${icon('rotate', 15)} Riprova fotocamera</button>` : ''}
+      </div>
+      <p class="hint">La foto viene elaborata solo nel browser: nessuna immagine viene inviata a Internet. La prima analisi può richiedere qualche secondo per caricare il modello locale.</p>
+    </div>`;
+    footer = `<div class="modal-foot"><button type="button" class="btn ghost" data-act="closeModal">Annulla</button><button type="button" class="btn primary" data-act="captureFoodPhoto"${camReady ? '' : ' disabled'}>${icon('camera', 16)} Scatta foto</button></div>`;
+  } else if (step === 'analyzing') {
+    body = `<div class="modal-body">
+      ${photoPreview(340)}
+      <div class="row" style="gap:12px;align-items:center"><span class="spinner"></span><div><strong>Analisi della foto…</strong><div class="small muted" id="food-photo-phase" style="margin-top:3px">${esc(modal.loadingPhase === 'analyzing' ? 'Riconoscimento del piatto in corso.' : 'Caricamento del modello di riconoscimento (solo la prima volta).')}</div></div></div>
+      <p class="hint">Elaborazione locale nel browser: la foto non viene caricata su Internet.</p>
+    </div>`;
+  } else if (step === 'error') {
+    body = `<div class="modal-body">
+      ${photoPreview(280)}
+      <div class="info-box amber">${icon('alert', 17)}<span>${esc(modal.error || 'Riconoscimento non riuscito.')}</span></div>
+      <p class="hint">Puoi riprovare con un'altra foto oppure aggiungere l'alimento manualmente dalla giornata alimentare.</p>
+    </div>`;
+    footer = `<div class="modal-foot"><button type="button" class="btn ghost" data-act="closeModal">Chiudi</button><button type="button" class="btn primary" data-act="retryFoodCamera">${icon('camera', 16)} Riprova</button></div>`;
+  } else if (step === 'result') {
+    const results = modal.results || [];
+    const idx = Math.min(Math.max(0, Number(modal.selectedIndex) || 0), results.length - 1);
+    const manualFood = modal.manualId ? ((window.FoodRecognitionDB || []).find(f => f.id === modal.manualId) || null) : null;
+    const sel = manualFood || results[idx] || results[0];
+    const sortedFoods = [...(window.FoodRecognitionDB || [])].sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    const qty = Math.max(1, Math.min(3000, Number(modal.quantity) || 100));
+    const kcal = sel.kcal * qty / 100;
+    const protein = sel.protein * qty / 100;
+    const carbs = sel.carbs * qty / 100;
+    const fat = sel.fat * qty / 100;
+    const mealName = FOOD_PHOTO_MEALS.includes(modal.mealName) ? modal.mealName : FOOD_PHOTO_MEALS[0];
+    const quickQty = [...new Set([50, 100, 150, 200, 250, sel.portion].filter(g => g >= 10 && g <= 1000))];
+    body = `<div class="modal-body">
+      <div class="row top" style="gap:12px;align-items:flex-start">
+        <img src="${modal.photo}" alt="Foto del piatto" style="width:112px;height:112px;object-fit:cover;border-radius:14px;flex:0 0 112px;background:#0b0f0e">
+        <div class="grow" style="min-width:0">
+          <div class="tiny muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.05em">Riconoscimento automatico</div>
+          <strong style="font-size:16px;display:block;margin-top:2px">${esc(sel.name)}</strong>
+          <div class="small muted" style="margin-top:2px">${manualFood ? 'Scelto manualmente dall\'elenco' : `${esc(sel.category)} · confidenza ${esc(foodPhotoConfidenceLabel(sel.confidence))}`}</div>
+          ${!manualFood && sel.confidence < 0.5 ? `<div class="small" style="margin-top:5px;color:var(--amber)">Somiglianza non elevata: controlla le alternative o riprova con una foto più nitida.</div>` : ''}
+        </div>
+      </div>
+      <div><span class="field-label">Cosa hai fotografato?</span>
+        <div class="stack sm" style="margin-top:6px">${results.map((r, i) => { const active = !manualFood && i === idx; return `<button type="button" class="food-photo-choice ${active ? 'active' : ''}" data-act="selectFoodPhotoResult" data-index="${i}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:12px;border:1.5px solid ${active ? 'var(--brand)' : 'var(--border)'};background:${active ? 'var(--brand-soft)' : 'var(--surface)'};cursor:pointer;color:inherit">
+          <span class="tiny mono" style="font-weight:800;color:var(--muted)">${i + 1}</span>
+          <span class="grow" style="min-width:0"><strong style="font-size:13px;display:block">${esc(r.name)}</strong><span class="tiny muted">${esc(r.category)}</span></span>
+          <span class="tiny mono" style="font-weight:800;color:${active ? 'var(--brand-strong)' : 'var(--muted)'};white-space:nowrap">${esc(foodPhotoConfidenceLabel(r.confidence))}</span>
+        </button>`; }).join('')}</div>
+        <div class="field" style="margin-top:9px"><label for="food-photo-other">Non è tra le prime tre? Scegli dall'elenco</label><select class="input" id="food-photo-other" data-change="foodPhotoOther"><option value="">— Seleziona un alimento —</option>${sortedFoods.map(f => `<option value="${esc(f.id)}"${modal.manualId === f.id ? ' selected' : ''}>${esc(f.name)} · ${esc(f.category)}</option>`).join('')}</select></div>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label for="food-photo-qty">Quantità (g)</label><input class="input" id="food-photo-qty" type="number" inputmode="decimal" min="1" max="3000" step="10" value="${esc(String(qty))}" data-change="foodPhotoQty"></div>
+        <div class="field"><label for="food-photo-meal">Pasto</label><select class="input" id="food-photo-meal" data-change="foodPhotoMeal">${FOOD_PHOTO_MEALS.map(m => `<option value="${esc(m)}"${m === mealName ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row wrap" style="gap:6px">${quickQty.map(g => `<button type="button" class="filter-chip ${qty === g ? 'active' : ''}" data-act="setFoodPhotoQty" data-qty="${g}">${g === sel.portion ? `Porzione ${g} g` : `${g} g`}</button>`).join('')}</div>
+      <div class="macro-strip" style="grid-template-columns:repeat(4,1fr)">
+        <div class="macro-cell"><strong>${esc(fmtKcal(kcal))}</strong><small>Calorie</small></div>
+        <div class="macro-cell"><strong>${esc(fmtNum(protein, 1))} g</strong><small>Proteine</small></div>
+        <div class="macro-cell"><strong>${esc(fmtNum(carbs, 1))} g</strong><small>Carboidrati</small></div>
+        <div class="macro-cell"><strong>${esc(fmtNum(fat, 1))} g</strong><small>Grassi</small></div>
+      </div>
+      <p class="hint">Stima: valori di riferimento per 100 g × quantità indicata. La porzione non viene misurata dalla foto: controlla il peso. Il riconoscimento è approssimato e non sostituisce etichette o pareri professionali. Dopo l'aggiunta potrai modificare o eliminare il pasto.</p>
+    </div>`;
+    footer = `<div class="modal-foot"><button type="button" class="btn ghost left" data-act="retryFoodCamera"${modal.busy ? ' disabled' : ''}>${icon('camera', 15)} Nuova foto</button><button type="button" class="btn ghost" data-act="closeModal"${modal.busy ? ' disabled' : ''}>Annulla</button><button type="button" class="btn coral" data-act="confirmFoodPhoto"${modal.busy ? ' disabled' : ''}>${modal.busy ? '<span class="spinner"></span> Aggiunta…' : `${icon('check', 16)} Aggiungi a ${esc(mealName)}`}</button></div>`;
+  }
+  return modalShell(modal, { title: 'Riconosci alimento da foto', subtitle, body, footer, size: step === 'camera' || step === 'result' ? 'lg' : '' });
 }
 
 function renderExerciseModal(modal) {

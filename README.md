@@ -23,7 +23,7 @@ Nessun account, nessun cloud, nessuna API a pagamento: i dati restano sul dispos
 │   ├── analytics.py          Analisi per export
 │   ├── exports.py            JSON/CSV + import backup
 │   ├── pdf_export.py         Report PDF (ReportLab)
-│   ├── web/                  SPA vanilla JS/CSS + jsPDF/fflate locali (nessun CDN); health-import.js per Apple Salute
+│   ├── web/                  SPA vanilla JS/CSS + jsPDF/fflate/ONNX Runtime/MobileCLIP locali (nessun CDN); health-import.js e food-ai.js
 │   ├── formaweb.ico
 │   ├── vercel.json           Deploy statico su Vercel con Root Directory = web/
 │   ├── requirements.txt      Solo per esecuzione da sorgente / build
@@ -37,6 +37,7 @@ Nessun account, nessun cloud, nessuna API a pagamento: i dati restano sul dispos
 
 - **Allenamento**: schede personalizzate con esercizi, serie, ripetizioni, carichi, recuperi e note; calendario mensile/settimanale/giornaliero; programmazione, spostamento, completamento, salto e giorni di riposo; allenamento attivo con valori realmente eseguiti, timer di recupero, volume e storico dettagliato.
 - **Alimentazione**: più piani con pasti liberi e alimenti con valori inseriti manualmente; calendario alimentare; pasti previsti e realmente consumati separati; quantità effettive, sostituzioni, note; confronto con obiettivi giornalieri facoltativi.
+- **Riconoscimento alimento da foto**: dalla giornata alimentare si scatta una foto (fotocamera live con fallback alla galleria) o si sceglie un'immagine; un modello MobileCLIP S0 eseguito interamente nel browser propone le prime 3 categorie tra 78 alimenti comuni, con confidenza. L'utente conferma o corregge cibo, quantità in grammi e pasto; calorie e macro sono calcolati da valori di riferimento per 100 g e aggiunti ai pasti consumati con nota «Stima da foto» (unione a un pasto esistente con lo stesso nome). Nessuna immagine viene caricata su Internet.
 - **Progressi**: filtri giorno/settimana/mese/anno/personalizzato; frequenza, durata, volume, aderenza, record personali, andamento per esercizio; calorie, macro, medie settimanali/mensili, regolarità dei pasti; grafici con dettaglio.
 - **Apple Watch / Apple Salute**: nell'app iOS lettura tramite HealthKit (sola lettura) con sincronizzazione incrementale, deduplica tramite UUID HealthKit, gestione eliminazioni, dati mancanti mostrati come non registrati. FormaWeb non si collega a HealthKit, ma legge direttamente i file esportati da Apple Salute (`export.zip` oppure `export.xml`): allenamenti, durata, calorie attive, distanza, frequenza cardiaca media/massima e campioni associati per intervallo temporale; l'import è aggiuntivo e non sostituisce gli altri dati. Resta supportato anche il backup JSON esportato dall'app iOS.
 - **Esportazione e import**: PDF professionale con copertina, riepiloghi, tabelle e grafici; CSV con BOM UTF-8, separatore `;`, decimali con virgola (ZIP per report multi-tabella); backup JSON completo e reimportabile, compatibile tra iOS e web; import di file Apple Salute (`export.zip`/`export.xml`) con riepilogo e conferma.
@@ -60,6 +61,7 @@ Il repository include `vercel.json` (nella radice e in `web/`): importando il re
 - i dati sono salvati in **IndexedDB nel browser** del dispositivo e non vengono inviati a Vercel né a terzi;
 - PDF, CSV/ZIP e backup JSON vengono generati nel browser (jsPDF incluso in `web/web/vendor/`);
 - i file Apple Salute (`export.zip`/`export.xml`) vengono letti nel browser con `health-import.js` e `fflate`, con gli allenamenti aggiunti alla sezione Apple Watch senza toccare gli altri dati;
+- il riconoscimento alimento da foto usa `food-ai.js` + `food-data.js` e il modello locale in `web/web/vendor/food-model/` con ONNX Runtime Web in `vendor/ort/`, caricati solo alla prima foto;
 - l'app mostra «Archivio locale del browser» e non presenta il pulsante di chiusura del server.
 
 Limiti della versione online: i dati non sono sincronizzati tra dispositivi o browser e vengono eliminati svuotando i dati del sito; esporta periodicamente un backup JSON. L'eseguibile `FormaWeb.exe` per Windows resta la versione con backend Python/SQLite locale. Dettagli in [`web/README.md`](web/README.md).
@@ -71,7 +73,8 @@ Il backup JSON (schema versione 1) usa gli stessi nomi di campo in entrambi i cl
 ## Privacy, salute e limiti
 
 - Forma non fornisce diagnosi, terapie, prescrizioni mediche o nutrizionali e non sostituisce un professionista qualificato.
-- I valori nutrizionali sono esclusivamente quelli inseriti dall'utente: nessuna banca dati esterna, nessuna stima automatica.
+- I valori nutrizionali inseriti manualmente sono esclusivamente quelli digitati dall'utente: nessuna banca dati esterna. Il riconoscimento da foto è una stima automatica approssimata (78 categorie, valori di riferimento per 100 g, porzione non misurata dalla foto): richiede sempre la conferma dell'utente, che può scegliere un'alternativa o un altro alimento dall'elenco e correggere quantità e pasto. Non sostituisce etichette, bilance o pareri professionali.
+- Le foto usate per il riconoscimento vengono elaborate solo nel browser (canvas locale) e non vengono salvate né inviate a server: nell'app resta solo l'alimento aggiunto con i valori stimati.
 - L'app iOS non scrive in Apple Salute; richiede solo permessi di lettura e spiega le motivazioni.
 - Le statistiche descrivono i dati registrati e non implicano rapporti di causa-effetto tra alimentazione e prestazioni.
 - FormaWeb non accede direttamente ad Apple Salute né a HealthKit: i dati Apple Watch arrivano dal file esportato manualmente da Apple Salute (`export.zip`/`export.xml`) oppure da un backup JSON dell'app iOS. I file vengono elaborati nel browser e nessun dato viene caricato su Internet; vengono importati solo allenamenti e frequenza cardiaca, non gli altri tipi di dato di Salute.
@@ -81,5 +84,13 @@ Il backup JSON (schema versione 1) usa gli stessi nomi di campo in entrambi i cl
 - **Web app (locale)**: testata end-to-end in ambiente Windows con Chrome headless (creazione scheda, programmazione, sessione attiva, timer recupero, piano alimentare, consumo, export PDF/CSV/JSON, import backup, obiettivi, preferenze Home, tema, layout mobile); backend, round-trip JSON e PDF verificati; eseguibile PyInstaller testato.
 - **Web app (Vercel / statica)**: testata con Chrome headless contro un server statico che simula Vercel (`/api/ping` statico, nessun backend): CRUD, sessione, alimentazione, export PDF/CSV/JSON nel browser, import di backup iOS con Apple Watch, persistenza IndexedDB dopo reload, rimozione dati, PDF verificati visivamente; nessun errore console.
 - **Import file Apple Salute**: testato sia nella versione statica sia con il server Python locale usando `export.zip` (con `export.xml` annidato) ed `export.xml`: statistiche energia/distanza/FC, conversioni di unità, fusi orari, campioni FC dentro/fuori allenamento, workout self-closing, aggiornamento senza duplicati su reimport, duplicato con UUID diverso ignorato, integrità di schede e obiettivi esistenti, persistenza dopo reload, errori chiari per file non validi; file sintetico da 15 MB (200 allenamenti, 12.000 campioni FC) letto in meno di un secondo; PDF e backup JSON verificati.
+- **Riconoscimento alimento da foto**: inferenza reale in Chrome headless con MobileCLIP S0 fp16 + ONNX Runtime Web WASM; 6/7 immagini di prova classificate correttamente al primo posto e 7/7 entro le prime tre; test end-to-end da galleria e da fotocamera live (dispositivo video finto) con selezione alternativa, ricerca manuale tra i 78 alimenti, modifica quantità/pasto, aggiunta e unione nello stesso pasto, persistenza dopo reload, fallback per fotocamera negata e file non immagine, layout mobile 390×844; nessun errore console.
 - **App iOS**: progetto e file verificati staticamente (parsing sintattico Swift, struttura `project.pbxproj`, scheme, asset); non compilata né eseguita in questo ambiente Windows privo di Xcode. La compilazione e i test XCTest vanno eseguiti in Xcode su macOS.
 - L'eseguibile Windows non è firmato digitalmente: possibili avvisi SmartScreen al primo avvio.
+
+## Licenze di terze parti
+
+- **jsPDF** e **fflate**: licenza MIT (file in `web/web/vendor/`).
+- **ONNX Runtime Web 1.19.2**: licenza MIT (Microsoft Corporation; file in `web/web/vendor/ort/`).
+- **MobileCLIP S0**: codice e modello di Apple (github.com/apple/ml-mobileclip); pesi ONNX convertiti da `Xenova/mobileclip_s0`; licenze incluse in `web/web/vendor/food-model/` (Apple Machine Learning Research Model License per i pesi, MIT per il codice). Progetto personale non commerciale.
+- **Valori nutrizionali di riferimento** in `food-data.js`: tabella sintetica di valori indicativi di uso comune per 100 g, arrotondati e non di laboratorio.

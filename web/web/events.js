@@ -2,6 +2,204 @@
 
 function clampNum(v, min, max) { return Math.min(max, Math.max(min, v)); }
 
+// MARK: Riconoscimento alimento da foto
+
+let foodCameraStream = null;
+
+function releaseFoodCameraStream() {
+  if (foodCameraStream) {
+    try { foodCameraStream.getTracks().forEach(track => { try { track.stop(); } catch (err) {} }); } catch (err) {}
+    foodCameraStream = null;
+  }
+  const video = document.getElementById('food-camera-video');
+  if (video) { try { video.srcObject = null; } catch (err) {} }
+}
+
+function foodPhotoModal() {
+  const modal = topModal();
+  return modal && modal.type === 'foodPhoto' ? modal : null;
+}
+
+function defaultFoodMealName() {
+  const hour = new Date().getHours();
+  if (hour < 11) return 'Colazione';
+  if (hour < 15) return 'Pranzo';
+  if (hour < 18) return 'Spuntino';
+  return 'Cena';
+}
+
+function foodCameraErrorMessage(err) {
+  const name = err && err.name ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return 'Permesso fotocamera negato o bloccato dal browser. Consenti l\'accesso alla fotocamera nelle impostazioni del sito oppure scegli una foto dalla galleria.';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+    return 'Nessuna fotocamera disponibile su questo dispositivo. Puoi scegliere una foto dalla galleria.';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') {
+    return 'La fotocamera è occupata da un\'altra applicazione o non è avviabile. Chiudila e riprova, oppure scegli una foto dalla galleria.';
+  }
+  return `Impossibile avviare la fotocamera${err && err.message ? `: ${err.message}` : ''}. Puoi scegliere una foto dalla galleria.`;
+}
+
+async function startFoodCamera(modal) {
+  if (!modal || modal._closed) return;
+  releaseFoodCameraStream();
+  modal.step = 'camera';
+  modal.cameraReady = false;
+  modal.cameraError = '';
+  modal.loadingPhase = 'loading';
+  renderModals();
+  const media = navigator.mediaDevices;
+  if (!media || typeof media.getUserMedia !== 'function') {
+    modal.cameraError = 'Fotocamera non disponibile in questo browser o contesto non sicuro (serve HTTPS oppure localhost). Puoi scegliere una foto dalla galleria.';
+    renderModals();
+    return;
+  }
+  let stream = null;
+  try {
+    try {
+      stream = await media.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+    } catch (firstErr) {
+      const retryable = firstErr && ['OverconstrainedError', 'NotFoundError', 'DevicesNotFoundError', 'TypeError'].includes(firstErr.name);
+      if (!retryable) throw firstErr;
+      stream = await media.getUserMedia({ video: true, audio: false });
+    }
+  } catch (err) {
+    if (modal._closed) return;
+    modal.cameraError = foodCameraErrorMessage(err);
+    modal.cameraReady = false;
+    renderModals();
+    return;
+  }
+  if (modal._closed || topModal() !== modal || modal.step !== 'camera') {
+    try { stream.getTracks().forEach(track => track.stop()); } catch (err) {}
+    return;
+  }
+  foodCameraStream = stream;
+  modal.cameraReady = true;
+  modal.cameraError = '';
+  renderModals();
+  const video = document.getElementById('food-camera-video');
+  if (video) {
+    video.srcObject = stream;
+    try { await video.play(); } catch (err) { /* l'autoplay può richiedere un gesto */ }
+  }
+}
+
+function openFoodPhotoModal(dayKey, date) {
+  releaseFoodCameraStream();
+  const modal = {
+    type: 'foodPhoto', dayKey: dayKey || todayStr(), date: date || dayKey || todayStr(),
+    step: 'camera', cameraReady: false, cameraError: '', loadingPhase: 'loading',
+    photo: null, results: null, selectedIndex: 0, manualId: '', quantity: 100,
+    mealName: defaultFoodMealName(), busy: false, error: '', _closed: false,
+  };
+  modal.onClose = () => { modal._closed = true; releaseFoodCameraStream(); };
+  openModal(modal);
+  startFoodCamera(modal);
+}
+
+function loadFoodPhotoImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Immagine non valida o formato non supportato dal browser. Usa JPEG o PNG.'));
+    img.src = dataUrl;
+  });
+}
+
+function downscaleFoodImage(img, maxSide = 1280) {
+  const width = img.naturalWidth || img.width;
+  const height = img.naturalHeight || img.height;
+  if (!width || !height) throw new Error('Immagine non valida.');
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Impossibile elaborare l\'immagine in questo browser.');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.86);
+}
+
+function readFoodPhotoFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try { resolve(downscaleFoodImage(img)); } catch (err) { reject(err); }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Impossibile leggere la foto. Formato non supportato dal browser (usa JPEG o PNG).'));
+    };
+    img.src = url;
+  });
+}
+
+async function analyzeFoodPhoto(modal) {
+  if (!modal || modal._closed) return;
+  releaseFoodCameraStream();
+  modal.step = 'analyzing';
+  modal.loadingPhase = 'loading';
+  modal.error = '';
+  modal.results = null;
+  modal.manualId = '';
+  modal.busy = false;
+  renderModals();
+  try {
+    if (!window.FoodAI) throw new Error('Modulo di riconoscimento non caricato. Ricarica la pagina e riprova.');
+    const img = await loadFoodPhotoImage(modal.photo);
+    const results = await window.FoodAI.classifyImage(img, {
+      onProgress: phase => {
+        modal.loadingPhase = phase;
+        const el = document.getElementById('food-photo-phase');
+        if (el) el.textContent = phase === 'analyzing' ? 'Riconoscimento del piatto in corso.' : 'Caricamento del modello di riconoscimento (solo la prima volta).';
+      },
+    });
+    if (modal._closed || !state.ui.modals.includes(modal)) return;
+    if (!results || !results.length) throw new Error('Nessun alimento riconosciuto. Prova con un\'altra foto.');
+    modal.results = results;
+    modal.selectedIndex = 0;
+    modal.quantity = Math.max(1, Math.round(results[0].portion || 100));
+    modal.mealName = modal.mealName || defaultFoodMealName();
+    modal.step = 'result';
+    renderModals();
+  } catch (err) {
+    if (modal._closed || !state.ui.modals.includes(modal)) return;
+    modal.step = 'error';
+    modal.error = err && err.message ? err.message : 'Riconoscimento non riuscito.';
+    renderModals();
+  }
+}
+
+async function captureFoodPhoto() {
+  const modal = foodPhotoModal();
+  if (!modal || modal.step !== 'camera' || modal.busy) return;
+  const video = document.getElementById('food-camera-video');
+  if (!video || !video.videoWidth || !video.videoHeight) {
+    toast('Fotocamera non ancora pronta. Attendi un istante o scegli una foto dalla galleria.', 'error');
+    return;
+  }
+  const maxSide = 1280;
+  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { toast('Impossibile acquisire la foto.', 'error'); return; }
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  let dataUrl;
+  try { dataUrl = canvas.toDataURL('image/jpeg', 0.86); } catch (err) { toast('Impossibile acquisire la foto.', 'error'); return; }
+  releaseFoodCameraStream();
+  modal.photo = dataUrl;
+  await analyzeFoodPhoto(modal);
+}
+
 function findMealInDays(mealId, kind) {
   for (const day of D()?.nutritionDays || []) {
     const list = kind === 'consumed' ? day.consumedMeals || [] : day.plannedMeals || [];
@@ -553,6 +751,103 @@ document.addEventListener('click', async (e) => {
         }
         break;
       }
+      case 'openFoodCamera':
+        openFoodPhotoModal(el.dataset.dayKey || todayStr(), el.dataset.date || el.dataset.dayKey || todayStr());
+        break;
+      case 'captureFoodPhoto':
+        await captureFoodPhoto();
+        break;
+      case 'retryFoodCamera': {
+        const modal = foodPhotoModal();
+        if (modal) {
+          modal.photo = null;
+          modal.results = null;
+          modal.manualId = '';
+          modal.error = '';
+          modal.busy = false;
+          modal.mealName = modal.mealName || defaultFoodMealName();
+          startFoodCamera(modal);
+        }
+        break;
+      }
+      case 'selectFoodPhotoResult': {
+        const modal = foodPhotoModal();
+        if (modal && modal.step === 'result' && modal.results) {
+          const idx = Number(el.dataset.index);
+          if (modal.results[idx]) {
+            modal.manualId = '';
+            modal.selectedIndex = idx;
+            modal.quantity = Math.max(1, Math.round(modal.results[idx].portion || 100));
+            renderModals();
+          }
+        }
+        break;
+      }
+      case 'setFoodPhotoQty': {
+        const modal = foodPhotoModal();
+        if (modal && modal.step === 'result') {
+          modal.quantity = clampNum(parseIntVal(el.dataset.qty, 100), 1, 3000);
+          renderModals();
+        }
+        break;
+      }
+      case 'confirmFoodPhoto': {
+        const modal = foodPhotoModal();
+        if (!modal || modal.step !== 'result' || modal.busy) break;
+        const manualFood = modal.manualId ? ((window.FoodRecognitionDB || []).find(f => f.id === modal.manualId) || null) : null;
+        const sel = manualFood || (modal.results && modal.results[modal.selectedIndex || 0]);
+        if (!sel) break;
+        const qty = clampNum(parseIntVal(modal.quantity, sel.portion || 100), 1, 3000);
+        if (!(qty > 0)) { toast('Inserisci una quantità valida in grammi.', 'error'); break; }
+        const round1 = value => Math.round(value * 10) / 10;
+        const kcal = Math.round(sel.kcal * qty / 100);
+        const protein = round1(sel.protein * qty / 100);
+        const carbs = round1(sel.carbs * qty / 100);
+        const fat = round1(sel.fat * qty / 100);
+        const mealName = FOOD_PHOTO_MEALS.includes(modal.mealName) ? modal.mealName : 'Altro';
+        const confidenceNote = manualFood ? 'alimento scelto manualmente' : `confidenza ${foodPhotoConfidenceLabel(sel.confidence)}`;
+        modal.busy = true;
+        renderModals();
+        try {
+          const item = {
+            id: uid(), name: sel.name, quantity: qty, unit: 'g', calories: kcal, protein, carbs, fat,
+            notes: `Stima da foto · ${confidenceNote} · riferimento ${sel.kcal} kcal/100 g`, orderIndex: 0,
+          };
+          // Se nel giorno esiste già un pasto consumato con lo stesso nome (es. Cena), aggiunge l'alimento a quel pasto.
+          const day = findDay(modal.dayKey);
+          const sameName = day ? [...(day.consumedMeals || [])]
+            .sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0))
+            .reverse()
+            .find(m => String(m.name || '').trim().toLowerCase() === mealName.toLowerCase()) : null;
+          let payload;
+          if (sameName) {
+            const items = [...(sameName.items || [])]
+              .sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0))
+              .map((existing, index) => ({ ...existing, orderIndex: index }));
+            item.orderIndex = items.length;
+            items.push(item);
+            payload = {
+              dayKey: modal.dayKey, date: modal.date, mealID: sameName.id, plannedMealID: sameName.plannedMealID || null,
+              name: sameName.name, notes: sameName.notes || 'Aggiunto con riconoscimento da foto (stima automatica).', items,
+            };
+          } else {
+            payload = { dayKey: modal.dayKey, date: modal.date, name: mealName, notes: 'Aggiunto con riconoscimento da foto (stima automatica).', items: [item] };
+          }
+          await apiAction('save_consumed_meal', payload);
+          state.ui.modals = state.ui.modals.filter(m => m !== modal);
+          await refresh();
+          state.ui.detail = { type: 'nutritionDay', dayKey: modal.dayKey };
+          state.ui.tab = 'nutrition';
+          state.ui.nutritionTab = 'calendar';
+          render(true);
+          toast(`Aggiunto a ${mealName}: ${sel.name} · ${qty} g · ${fmtKcal(kcal)} (stima).`, 'success');
+        } catch (err) {
+          modal.busy = false;
+          renderModals();
+          toast(err.message || 'Impossibile aggiungere l\'alimento.', 'error');
+        }
+        break;
+      }
       case 'toggleDash': {
         const prefs = dashboardPrefs();
         const key = el.dataset.key;
@@ -781,6 +1076,60 @@ document.addEventListener('change', async (e) => {
       state.ui.chartSel = {}; render(true); return;
     }
     if (kind === 'exportContent') { state.ui.exportContent = el.value; render(true); return; }
+    if (kind === 'foodPhotoFile') {
+      const file = el.files && el.files[0];
+      el.value = '';
+      if (!file) return;
+      const modal = foodPhotoModal();
+      if (!modal || modal.busy) return;
+      if (file.size > 30 * 1024 * 1024) { toast('Foto troppo grande (massimo 30 MB).', 'error'); return; }
+      releaseFoodCameraStream();
+      modal.step = 'analyzing';
+      modal.loadingPhase = 'loading';
+      modal.photo = '';
+      modal.results = null;
+      modal.manualId = '';
+      modal.error = '';
+      renderModals();
+      try {
+        const dataUrl = await readFoodPhotoFile(file);
+        modal.photo = dataUrl;
+        await analyzeFoodPhoto(modal);
+      } catch (err) {
+        if (modal._closed) return;
+        modal.step = 'error';
+        modal.error = err && err.message ? err.message : 'Impossibile leggere la foto.';
+        modal.photo = '';
+        renderModals();
+      }
+      return;
+    }
+    if (kind === 'foodPhotoQty') {
+      const modal = foodPhotoModal();
+      if (modal && modal.step === 'result') {
+        modal.quantity = clampNum(parseIntVal(el.value, modal.quantity || 100), 1, 3000);
+        renderModals();
+      }
+      return;
+    }
+    if (kind === 'foodPhotoMeal') {
+      const modal = foodPhotoModal();
+      if (modal) {
+        modal.mealName = el.value;
+        renderModals();
+      }
+      return;
+    }
+    if (kind === 'foodPhotoOther') {
+      const modal = foodPhotoModal();
+      if (modal && modal.step === 'result') {
+        modal.manualId = el.value || '';
+        const picked = modal.manualId ? (window.FoodRecognitionDB || []).find(f => f.id === modal.manualId) : null;
+        if (picked) modal.quantity = Math.max(1, Math.round(picked.portion || 100));
+        renderModals();
+      }
+      return;
+    }
     if (kind === 'importFile') {
       const file = el.files && el.files[0];
       el.value = '';
