@@ -981,6 +981,73 @@ def _save_dashboard(conn, p):
     return {"dashboard": current}
 
 
+def _merge_health_workouts(conn, p):
+    incoming = p.get("healthWorkouts")
+    if not isinstance(incoming, list) or not incoming:
+        raise ActionError("Nessun allenamento Apple Salute da importare.")
+    existing = set()
+    fingerprint = {}
+    for row in conn.execute("SELECT healthkit_uuid, start_at, end_at, activity_name FROM health_workouts"):
+        existing.add(row["healthkit_uuid"])
+        fingerprint[(row["start_at"], row["end_at"], row["activity_name"])] = row["healthkit_uuid"]
+    seen = set()
+    added = updated = skipped = samples = 0
+    for raw in incoming:
+        if not isinstance(raw, dict):
+            continue
+        uuid = _clean(raw.get("healthKitUUID")) or db.new_id()
+        if uuid in seen:
+            continue
+        seen.add(uuid)
+        start_at = db.normalize_utc(raw.get("startDate"))
+        end_at = db.normalize_utc(raw.get("endDate"))
+        name = _clean(raw.get("activityName")) or "Allenamento"
+        fp = (start_at, end_at, name)
+        if uuid not in existing:
+            other = fingerprint.get(fp)
+            if other and other != uuid:
+                skipped += 1
+                continue
+        values = (
+            _int(raw.get("activityTypeRaw"), 0), name, _clean(raw.get("symbolName")) or "figure.mixed.cardio",
+            start_at, end_at, _num(raw.get("durationSeconds"), 0, 0),
+            _num(raw.get("activeEnergyKcal"), 0, 0) if raw.get("activeEnergyKcal") is not None else None,
+            _num(raw.get("distanceMeters"), 0, 0) if raw.get("distanceMeters") is not None else None,
+            _clean(raw.get("distanceTypeName")) or None,
+            _num(raw.get("averageHeartRate"), 0, 0) if raw.get("averageHeartRate") is not None else None,
+            _num(raw.get("maxHeartRate"), 0, 0) if raw.get("maxHeartRate") is not None else None,
+            _clean(raw.get("sourceName")), _clean(raw.get("sourceBundleID")), _clean(raw.get("deviceName")) or None,
+            db.normalize_utc(raw.get("importedAt")),
+        )
+        if uuid in existing:
+            conn.execute(
+                "UPDATE health_workouts SET activity_type_raw = ?, activity_name = ?, symbol_name = ?, start_at = ?, end_at = ?, duration_seconds = ?, active_energy_kcal = ?, distance_meters = ?, distance_type_name = ?, average_heart_rate = ?, max_heart_rate = ?, source_name = ?, source_bundle_id = ?, device_name = ?, imported_at = ? WHERE healthkit_uuid = ?",
+                values + (uuid,),
+            )
+            conn.execute("DELETE FROM heart_rate_samples WHERE workout_uuid = ?", (uuid,))
+            updated += 1
+        else:
+            conn.execute(
+                "INSERT INTO health_workouts (activity_type_raw, activity_name, symbol_name, start_at, end_at, duration_seconds, active_energy_kcal, distance_meters, distance_type_name, average_heart_rate, max_heart_rate, source_name, source_bundle_id, device_name, imported_at, healthkit_uuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                values + (uuid,),
+            )
+            existing.add(uuid)
+            added += 1
+        fingerprint[fp] = uuid
+        for sample in raw.get("heartRateSamples") or []:
+            if not isinstance(sample, dict):
+                continue
+            bpm = _num(sample.get("bpm"), 0, 0)
+            if bpm <= 0:
+                continue
+            conn.execute(
+                "INSERT INTO heart_rate_samples (id, workout_uuid, timestamp, bpm) VALUES (?, ?, ?, ?)",
+                (_new_id(sample.get("id")), uuid, db.normalize_utc(sample.get("timestamp")), bpm),
+            )
+            samples += 1
+    return {"added": added, "updated": updated, "skipped": skipped, "total": added + updated, "samples": samples}
+
+
 def _delete_imported_health(conn, p):
     conn.execute("DELETE FROM health_workouts")
     return {}
@@ -1031,6 +1098,7 @@ ACTIONS = {
     "delete_consumed_meal": _delete_consumed_meal,
     "save_goals": _save_goals,
     "save_dashboard": _save_dashboard,
+    "merge_health_workouts": _merge_health_workouts,
     "delete_imported_health": _delete_imported_health,
     "delete_all_data": _delete_all_data,
 }

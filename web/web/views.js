@@ -368,13 +368,14 @@ function renderDashHealth() {
     </div>`;
   } else {
     const healthIntro = isStaticWeb()
-      ? 'La lettura diretta da Apple Salute (HealthKit) non è disponibile in questa versione web: FormaWeb non si collega ad Apple Salute né all\'app Fitness.'
-      : 'Su Windows la sincronizzazione HealthKit non è disponibile: FormaWeb non si collega ad Apple Salute né all\'app Fitness.';
-    body = `<p class="small muted" style="line-height:1.5">${healthIntro} Puoi importare un backup JSON creato dall'app iOS per consultare gli allenamenti Apple Watch importati.</p>`;
+      ? 'La sincronizzazione automatica con Apple Salute (HealthKit) non è disponibile in questa versione web: FormaWeb non si collega ad Apple Salute né all\'app Fitness.'
+      : 'Su Windows la sincronizzazione automatica HealthKit non è disponibile: FormaWeb non si collega ad Apple Salute né all\'app Fitness.';
+    body = `<p class="small muted" style="line-height:1.5">${healthIntro} Importa il file esportato da Apple Salute (export.zip o export.xml) oppure un backup JSON dell'app iOS Forma per consultare gli allenamenti Apple Watch.</p>`;
   }
+  const backupButton = `<button type="button" class="btn ghost block" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button>`;
   const buttons = latest
-    ? `<button type="button" class="btn ghost block" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button>`
-    : `<button type="button" class="btn ghost block" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button>`;
+    ? `<div class="row wrap">${healthFileInput('Importa file Apple Salute', 'btn ghost')}${backupButton.replace('block', '')}</div>`
+    : `${healthFileInput('Importa file Apple Salute', 'btn health block')}${backupButton}`;
   return `<section class="card stack"><div class="row top between"><div><h3 style="font-size:17px;font-weight:800">Apple Watch e Apple Salute</h3><div class="small muted" style="margin-top:2px">${workouts.length ? `${workouts.length} ${workouts.length === 1 ? 'allenamento importato' : 'allenamenti importati'}` : 'Nessun dato importato'}</div></div><div class="icon-tile sm red">${icon('heart', 17)}</div></div>${body}${buttons}</section>`;
 }
 

@@ -41,6 +41,8 @@ function renderModals() {
 function renderModal(modal, index) {
   switch (modal.type) {
     case 'confirm': return renderConfirmModal(modal);
+    case 'healthImportBusy': return renderHealthImportBusyModal(modal);
+    case 'healthImportConfirm': return renderHealthImportConfirmModal(modal);
     case 'exerciseEdit': return renderExerciseModal(modal);
     case 'eventEdit': return renderEventModal(modal);
     case 'assignPlanDay': return renderAssignPlanModal(modal);
@@ -57,6 +59,40 @@ function renderConfirmModal(modal) {
     <button type="button" class="btn ${modal.danger ? 'danger solid' : 'primary'}" data-act="confirmModal">${esc(modal.confirmLabel || 'Conferma')}</button>
   </div>`;
   return modalShell(modal, { title: modal.title || 'Conferma', body, footer, size: 'sm' });
+}
+
+function renderHealthImportBusyModal(modal) {
+  const body = `<div class="modal-body">
+    <div class="row" style="gap:12px;align-items:center"><span class="spinner"></span><div><strong>Lettura del file Apple Salute…</strong><div class="small muted" style="margin-top:3px">${esc(modal.fileName || 'file selezionato')}</div></div></div>
+    <p class="hint" style="margin-top:2px">Estrazione di allenamenti e frequenza cardiaca. I file grandi possono richiedere qualche secondo; tutto avviene nel browser.</p>
+  </div>`;
+  return modalShell(modal, { title: 'Importa file Apple Salute', body, size: 'sm' });
+}
+
+function renderHealthImportConfirmModal(modal) {
+  const r = modal.result || {};
+  const preview = [...(r.workouts || [])].sort((a, b) => new Date(b.startDate) - new Date(a.startDate)).slice(0, 5);
+  const others = Math.max(0, (r.workoutCount || 0) - preview.length);
+  const rows = preview.map(w => `<div class="row between" style="gap:10px;padding:7px 0;border-bottom:1px solid var(--border)">
+    <div class="grow" style="min-width:0"><strong style="font-size:13px">${esc(w.activityName)}</strong><div class="small muted">${esc(dateTimeISO(w.startDate))} · ${esc(fmtDuration(w.durationSeconds))}${w.activeEnergyKcal !== null && w.activeEnergyKcal !== undefined ? ` · ${esc(fmtKcal(w.activeEnergyKcal))}` : ''}</div></div>
+    ${w.averageHeartRate !== null && w.averageHeartRate !== undefined ? `<span class="small" style="white-space:nowrap;color:var(--red);font-weight:700">FC ${esc(fmtHR(w.averageHeartRate))}</span>` : ''}
+  </div>`).join('');
+  const body = `<div class="modal-body">
+    <div class="info-box red">${icon('heart', 17)}<span>File Apple Salute riconosciuto: <strong>${esc(r.fileName || 'esportazione Apple Salute')}</strong>.</span></div>
+    <div class="macro-strip" style="grid-template-columns:repeat(3,1fr)">
+      <div class="macro-cell"><strong>${esc(String(r.workoutCount || 0))}</strong><small>Allenamenti</small></div>
+      <div class="macro-cell"><strong>${esc(String(r.sampleCount || 0))}</strong><small>Campioni FC</small></div>
+      <div class="macro-cell"><strong>${esc(String(r.heartRateWorkouts || 0))}</strong><small>Con frequenza cardiaca</small></div>
+    </div>
+    <div class="small muted">Periodo: <strong>${esc(dateLongISO(r.periodStart))}</strong> – <strong>${esc(dateLongISO(r.periodEnd))}</strong> · ${esc(String(r.withEnergyCount || 0))} con calorie · ${esc(String(r.withDistanceCount || 0))} con distanza.</div>
+    <div>${rows}${others ? `<div class="small muted" style="padding-top:7px">e altri ${others} ${others === 1 ? 'allenamento' : 'allenamenti'}.</div>` : ''}</div>
+    <p class="hint">Gli allenamenti vengono aggiunti alla sezione Apple Watch senza sostituire schede, diario, obiettivi o altri dati. Reimportando lo stesso file, gli allenamenti già presenti vengono aggiornati.</p>
+  </div>`;
+  const footer = `<div class="modal-foot">
+    <button type="button" class="btn ghost" data-act="closeModal"${modal.busy ? ' disabled' : ''}>Annulla</button>
+    <button type="button" class="btn health" data-act="confirmHealthImport"${modal.busy ? ' disabled' : ''}>${modal.busy ? '<span class="spinner"></span> Importazione…' : `${icon('check', 16)} Importa ${esc(String(r.workoutCount || 0))} ${(r.workoutCount || 0) === 1 ? 'allenamento' : 'allenamenti'}`}</button>
+  </div>`;
+  return modalShell(modal, { title: 'Importare i dati Apple Salute?', body, footer, size: 'lg' });
 }
 
 function renderExerciseModal(modal) {

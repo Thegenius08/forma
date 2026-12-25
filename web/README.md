@@ -21,7 +21,7 @@ Il repository GitHub include `vercel.json` sia nella radice sia in `web/`: su Ve
 - Export PDF, CSV/ZIP e backup JSON sono generati nel browser; il PDF usa jsPDF (`vendor/jspdf.umd.min.js`, licenza MIT inclusa).
 - `/api/ping` è mappato su `static-ping.json` per distinguere la modalità statica da quella locale senza errori di rete.
 - In Impostazioni l'app indica «Archivio locale del browser» e non mostra «Chiudi FormaWeb».
-- Limiti: nessuna sincronizzazione tra dispositivi, dati cancellabili svuotando i dati del sito; esportare backup JSON con regolarità. HealthKit resta non disponibile direttamente: gli allenamenti Apple Watch arrivano da backup JSON dell'app iOS.
+- Limiti: nessuna sincronizzazione tra dispositivi, dati cancellabili svuotando i dati del sito; esportare backup JSON con regolarità. La sincronizzazione automatica HealthKit resta non disponibile: gli allenamenti Apple Watch si importano dal file esportato da Apple Salute (`export.zip`/`export.xml`) oppure da un backup JSON dell'app iOS.
 
 ## Dove sono salvati i dati
 
@@ -35,7 +35,7 @@ Il repository GitHub include `vercel.json` sia nella radice sia in `web/`: su Ve
 ### Oggi / Dashboard
 - Allenamento di oggi o allenamento in corso con avvio/ripresa; stato completato, saltato, riposo o nessun allenamento.
 - Riepilogo alimentazione di oggi: pasti previsti/consumati, calorie e macro, confronto con obiettivi.
-- Ultimo allenamento Apple Watch importato da backup JSON (se presente).
+- Ultimo allenamento Apple Watch importato da file Apple Salute o backup JSON (se presente).
 - Prossimi allenamenti programmati e riepilogo della settimana.
 - Schede della Home personalizzabili (Alimentazione, Apple Salute, Prossimi allenamenti, Progressi settimanali); l'allenamento di oggi resta sempre visibile.
 
@@ -54,13 +54,14 @@ Il repository GitHub include `vercel.json` sia nella radice sia in `web/`: su Ve
 - Filtri: Giorno, Settimana, Mese, Anno, Personalizzato.
 - Allenamento: numero allenamenti in app e Apple Watch, medie settimanali/mensili, durata, volume (solo serie completate con carico), aderenza eventi, serie e ripetizioni; grafico frequenza con selezione e dettaglio; record personali su tutto lo storico; andamento per esercizio con grafici di carico massimo, volume e ripetizioni e dettaglio delle serie.
 - Alimentazione: giorni registrati, media giornaliera, confronto con obiettivi, grafico giornaliero con selezione e apertura della giornata, medie settimanali e mensili, regolarità dei pasti previsti/consumati e pasti fuori piano, elenco giornate.
-- Apple Watch (dati importati da backup): riepiloghi, frequenza, andamento frequenza cardiaca media/massima, attività e dettaglio con campioni e origine.
+- Apple Watch (dati importati da file Apple Salute o backup): riepiloghi, frequenza, andamento frequenza cardiaca media/massima, attività e dettaglio con campioni e origine.
 - I grafici sono SVG nativi, nessuna libreria esterna o CDN.
 
 ### Esportazione e backup
 - **PDF**: report professionale con copertina, indice, riepiloghi, tabelle e grafici (generato con ReportLab). Contenuti: report completo, schede, storico allenamenti, Apple Watch, piani alimentari, storico alimentazione, statistiche.
 - **CSV**: file separati con BOM UTF-8, separatore `;`, date ISO e decimali con virgola, adatti a Excel/Numbers. Il report completo e le sezioni con più tabelle vengono confezionati in un archivio ZIP.
 - **JSON**: backup completo con schema versione 1 **compatibile con l'app iOS Forma** (schede, sessioni, eventi, piani e giornate alimentari, allenamenti Apple Salute e campioni di frequenza cardiaca, obiettivi). Può essere reimportato in FormaWeb o nell'app iOS; l'importazione sostituisce tutti i dati dopo conferma.
+- **Import file Apple Salute**: lettura diretta di `export.zip` o `export.xml` esportati dall'app Salute (dettagli nella sezione seguente).
 - Download tramite browser; nessun upload su Internet.
 
 ### Impostazioni e privacy
@@ -68,17 +69,34 @@ Il repository GitHub include `vercel.json` sia nella radice sia in `web/`: su Ve
 - Eliminazione dei soli dati Apple Salute importati oppure di tutti i dati dell'app.
 - Chiusura controllata del server locale.
 
-## Apple Salute / Apple Watch su Windows
+## Apple Salute / Apple Watch su Windows e nel browser
 
-HealthKit è un framework disponibile solo su piattaforme Apple: **FormaWeb su Windows non può leggere direttamente Apple Salute o l'app Fitness** e non simula tale funzione. La sezione Apple Watch mostra chiaramente questa limitazione.
+HealthKit è un framework disponibile solo su piattaforme Apple: **FormaWeb non si collega direttamente ad Apple Salute, all'app Fitness o ad HealthKit** e non esegue sincronizzazioni automatiche. Può però leggere i file esportati manualmente da Apple Salute.
 
-Per consultare su Windows gli allenamenti Apple Watch:
+### Import diretto del file Apple Salute
+
+1. Su iPhone apri **Salute → foto profilo → Esporta tutti i dati di salute** e attendi la creazione di `export.zip` (può richiedere tempo).
+2. Trasferisci `export.zip` sul dispositivo dove usi FormaWeb (in alternativa puoi estrarre `export.xml` e selezionare quello).
+3. In FormaWeb: **Impostazioni → Apple Salute e Apple Watch → Importa file Apple Salute**, oppure **Esporta e backup → Importa file Apple Salute**, e seleziona il file.
+4. Controlla il riepilogo (allenamenti trovati, campioni di frequenza cardiaca, periodo) e conferma **Importa**.
+
+Cosa viene letto da `export.xml`:
+
+- element `<Workout>`: tipo di attività, data/ora con fuso, durata, sorgente, dispositivo, `WorkoutStatistics` e attributi classici (`totalEnergyBurned`, `totalDistance`);
+- calorie attive (`ActiveEnergyBurned`), convertite in kcal se necessario;
+- distanza (`DistanceWalkingRunning`, `DistanceCycling`, `DistanceSwimming`, ecc.), convertita in metri;
+- frequenza cardiaca media e massima da `WorkoutStatistics` o calcolata dai campioni; i `<Record type="HKQuantityTypeIdentifierHeartRate">` vengono associati agli allenamenti il cui intervallo temporale contiene il campione;
+- i valori assenti restano vuoti ("Non disponibile"/"Non registrato") e non vengono stimati.
+
+L'import è **aggiuntivo**: non sostituisce schede, eventi, storico, piani alimentari, obiettivi o backup. Reimportando lo stesso file gli allenamenti già presenti vengono aggiornati (stessi identificativi deterministici); un allenamento con stessi inizio, fine e attività ma identificativo diverso viene ignorato come duplicato. Non tutti gli export contengono l'UUID HealthKit o il bundle identifier della fonte: in quel caso Forma genera un identificativo stabile e mostra "Non disponibile" per il bundle. L'export di Apple Salute non è un backup di Forma: per schede e diario alimentare resta disponibile **Importa backup JSON di Forma**.
+
+### Backup JSON dall'app iOS Forma
 
 1. Sull'iPhone con l'app iOS Forma, dopo aver collegato Apple Salute, esporta il backup JSON.
 2. Trasferisci il file sul PC.
-3. In FormaWeb: **Esporta e backup → Importa backup JSON**.
+3. In FormaWeb: **Esporta e backup → Importa backup JSON di Forma**.
 
-I dati Apple Watch importati vengono mostrati in sola lettura (durata, calorie attive, distanza, frequenza cardiaca media/massima, campioni, fonte e dispositivo). I valori mancanti restano "Non registrato"/"Non disponibile" e non vengono stimati. La sincronizzazione incrementale HealthKit resta esclusiva dell'app iOS su iPhone.
+I dati Apple Watch importati vengono mostrati in sola lettura (durata, calorie attive, distanza, frequenza cardiaca media/massima, campioni, fonte e dispositivo). I file vengono elaborati nel browser (IndexedDB nella versione Vercel; l'elenco degli allenamenti estratti viene salvato nel database SQLite locale nella versione `.exe`). Nessun dato viene caricato su Internet. La sincronizzazione incrementale HealthKit resta esclusiva dell'app iOS su iPhone.
 
 ## Struttura del progetto
 
@@ -101,10 +119,11 @@ FormaWeb/
     views.js              viste Oggi e Allenamento
     views-more.js         viste Alimentazione, Progressi, Impostazioni, Export
     events.js             delega eventi, azioni, avvio
+    health-import.js      lettore Apple Salute (export.zip/export.xml): allenamenti, statistiche e campioni FC
     api-local.js          backend nel browser per la versione statica (Vercel): API, IndexedDB, export CSV/JSON
     api-local-pdf.js      generazione PDF nel browser con jsPDF (versione statica)
     static-ping.json      risposta statica per /api/ping su Vercel
-    vendor/               jsPDF UMD minificato e licenza MIT
+    vendor/               jsPDF e fflate (ZIP) UMD minificati con licenze MIT
   vercel.json             configurazione Vercel con Root Directory = web/
   requirements.txt        dipendenze solo per esecuzione da sorgente/build
   formaweb.ico            icona eseguibile
@@ -153,10 +172,11 @@ Ambiente di sviluppo: Windows, Python 3.15, ReportLab 5.2, PyInstaller 6.22, Chr
 - Test eseguibile: avvio di `FormaWeb.exe` pacchettizzato, endpoint `/api/ping`, `/api/bootstrap`, file statici, export PDF/JSON inline; verifica apertura automatica del browser tramite `webbrowser.open`.
 - PDF verificato visivamente tramite rasterizzazione (copertina, tabelle, grafici).
 - Test versione statica (Vercel simulata): server statico senza backend Python con `/api/ping` su file; rilevamento modalità browser, CRUD completo, sessione, alimentazione, export PDF/CSV/JSON nel browser, import backup iOS con 4 allenamenti Apple Watch, persistenza IndexedDB dopo reload, rimozione dati Apple Salute e di tutti i dati; PDF Apple Watch, statistiche e completo verificati visivamente; nessun errore console.
+- Test import Apple Salute (statico e server Python): `export.zip` con `export.xml` annidato, `export.xml` estratto, workout self-closing, statistiche HR/energia/distanza, conversioni km/metri e kJ/kcal, entità XML, fuso orario, campioni FC dentro e fuori dall'intervallo; verifica aggiornamento senza duplicati su reimport, duplicato con UUID diverso ignorato, integrità di schede/obiettivi esistenti, persistenza dopo reload, messaggi per ZIP/XML/JSON non validi; file sintetico da 15 MB / 200 allenamenti / 12.000 campioni FC letto in meno di un secondo; PDF Apple Watch e backup JSON esportati e controllati; nessun errore console.
 
 ## Limiti intenzionali
 
-- Nessuna lettura HealthKit diretta su Windows (vedi sopra); i dati Apple Watch arrivano solo da backup JSON dell'app iOS.
+- Nessuna lettura HealthKit diretta o sincronizzazione automatica (vedi sopra); i dati Apple Watch arrivano dal file esportato da Apple Salute (`export.zip`/`export.xml`) oppure da un backup JSON dell'app iOS. L'export Apple Salute viene letto per intero nel browser: file molto grandi richiedono memoria e tempo proporzionati; vengono importati solo allenamenti e frequenza cardiaca, non gli altri tipi di dato di Salute.
 - Nessuna notifica push, sincronizzazione cloud o multiutente.
 - L'eseguibile non è firmato: possibili avvisi SmartScreen.
 - I valori nutrizionali non vengono cercati online né stimati.

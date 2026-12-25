@@ -261,7 +261,7 @@ function renderTrainingProgress() {
   const freqSub = avgParts.length ? avgParts.join(' · ') : 'Seleziona almeno una settimana per le medie';
   const tiles = [
     { iconName: 'dumbbell', value: String(summary.sessions.length), title: 'Allenamenti in app', sub: freqSub, tone: '' },
-    { iconName: 'watch', value: String(summary.healthCount), title: 'Apple Watch', sub: 'Allenamenti importati da backup Apple Salute', tone: 'red' },
+    { iconName: 'watch', value: String(summary.healthCount), title: 'Apple Watch', sub: 'Importati da file Apple Salute o backup', tone: 'red' },
     { iconName: 'clock', value: fmtDuration(summary.totalDuration), title: 'Durata in app', sub: summary.hasHealthData ? `+ Apple Watch: ${fmtDuration(summary.healthDuration)}` : 'Solo allenamenti registrati nell\'app', tone: 'blue' },
     { iconName: 'scale', value: summary.hasVolumeData ? fmtKg(summary.totalVolume) : 'Non disponibile', title: 'Volume sollevato', sub: summary.hasVolumeData ? 'Solo serie completate con carico' : 'Nessun carico registrato nel periodo', tone: 'amber' },
     { iconName: 'check', value: summary.adherence !== null ? fmtPercent(summary.adherence) : '—', title: 'Aderenza al piano', sub: summary.totalEvents ? `${summary.completedEvents} su ${summary.totalEvents} eventi` : 'Nessun evento nel periodo', tone: 'purple' },
@@ -424,13 +424,13 @@ function renderNutritionProgress() {
 function renderHealthProgress() {
   const workouts = D()?.healthWorkouts || [];
   if (!workouts.length) {
-    return `<div class="card">${emptyHTML('heart', 'Nessun dato da Apple Salute', `${isStaticWeb() ? 'In questa versione web la lettura diretta da Apple Salute (HealthKit) non è disponibile.' : 'Su Windows la sincronizzazione HealthKit non è disponibile.'} Puoi importare un backup JSON creato dall'app iOS per consultare gli allenamenti Apple Watch e i loro parametri.`, `<div class="row wrap" style="justify-content:center"><button type="button" class="btn health" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button></div>`)}</div>`;
+    return `<div class="card">${emptyHTML('heart', 'Nessun dato da Apple Salute', `${isStaticWeb() ? 'In questa versione web la sincronizzazione automatica con Apple Salute (HealthKit) non è disponibile.' : 'Su Windows la sincronizzazione automatica HealthKit non è disponibile.'} Puoi importare direttamente il file esportato da Apple Salute (export.zip o export.xml) oppure un backup JSON creato dall'app iOS Forma per consultare gli allenamenti Apple Watch e i loro parametri.`, `<div class="row wrap" style="justify-content:center">${healthFileInput('Importa file Apple Salute', 'btn health')}<button type="button" class="btn ghost" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button></div>`)}</div>`;
   }
   const range = resolveRange(state.ui.progressFilter);
   const summary = healthSummary(workouts, range);
   const colors = accentColors();
   const tiles = [
-    { iconName: 'watch', value: String(summary.totalCount), title: 'Allenamenti Apple Watch', sub: 'Importati da backup Apple Salute nel periodo', tone: 'red' },
+    { iconName: 'watch', value: String(summary.totalCount), title: 'Allenamenti Apple Watch', sub: 'Importati da Apple Salute o da backup nel periodo', tone: 'red' },
     { iconName: 'clock', value: fmtDuration(summary.totalDuration), title: 'Durata totale', sub: 'Somma delle durate registrate', tone: 'blue' },
     { iconName: 'flame', value: summary.activeEnergyCount ? fmtKcal(summary.totalActiveEnergy) : 'Non disponibile', title: 'Calorie attive', sub: summary.activeEnergyCount ? `Somma su ${summary.activeEnergyCount} ${summary.activeEnergyCount === 1 ? 'allenamento' : 'allenamenti'} con dato` : 'Nessun dato disponibile nel periodo', tone: 'amber' },
     { iconName: 'target', value: summary.distanceCount ? fmtDistance(summary.totalDistanceMeters) : 'Non disponibile', title: 'Distanza', sub: summary.distanceCount ? `Somma su ${summary.distanceCount} ${summary.distanceCount === 1 ? 'allenamento' : 'allenamenti'} con distanza` : 'Nessun dato disponibile nel periodo', tone: '' },
@@ -438,7 +438,7 @@ function renderHealthProgress() {
     { iconName: 'heart', value: summary.maxHeartRate !== null ? fmtHR(summary.maxHeartRate) : 'Non disponibile', title: 'Frequenza cardiaca massima', sub: summary.maxHeartRate !== null ? 'Valore più alto tra gli allenamenti con dato' : 'Nessun dato disponibile nel periodo', tone: 'red' },
   ];
   let html = tileGrid(tiles);
-  html += `<p class="hint" style="margin:-4px 0 12px 2px">Dati importati da un backup dell'app iOS. ${isStaticWeb() ? 'In questa versione web' : 'Su Windows'} la lettura diretta da Apple Salute non è disponibile e i dati mancanti non vengono stimati.</p>`;
+  html += `<p class="hint" style="margin:-4px 0 12px 2px">Dati importati da un file Apple Salute o da un backup dell'app iOS. ${isStaticWeb() ? 'In questa versione web' : 'Su Windows'} la sincronizzazione automatica HealthKit non è disponibile e i dati mancanti non vengono stimati.</p>`;
 
   // Frequenza
   const freqKey = 'health-freq';
@@ -504,6 +504,7 @@ function renderHealthProgress() {
       return `<div class="list-item clickable" data-act="openHealthWorkout" data-uuid="${esc(w.healthKitUUID)}"><div class="thumb red" style="width:36px;height:36px;flex-basis:36px;border-radius:11px">${icon('heart', 17)}</div><div class="grow"><div class="row-title" style="font-size:13.5px">${esc(w.activityName)}</div><div class="row-sub">${esc(dateTimeISO(w.startDate))}</div><div class="row-sub">${esc(parts.join(' · '))}${w.sourceName ? `<br>Origine: ${esc(w.sourceName)}` : ''}</div></div>${icon('chevron-right', 16, 'chev')}</div>`;
     }).join('')}</div>`;
   }
+  html += `<div class="row wrap" style="margin-top:12px">${healthFileInput('Importa altri file Apple Salute', 'btn health sm')}</div>`;
   html += `</div>`;
   return html;
 }
@@ -610,7 +611,7 @@ function renderHealthWorkoutDetail(uuid) {
       <div class="kv-row mono"><div class="kv-icon">${icon('list', 13)}</div><div><small>Identificativo HealthKit</small><strong>${esc(w.healthKitUUID)}</strong></div></div>
       <div class="kv-row"><div class="kv-icon">${icon('clock', 13)}</div><div><small>Importato il</small><strong>${esc(dateTimeISO(w.importedAt))}</strong></div></div>
     </div>
-    <div class="info-box red">${icon('lock', 17)}<span>Dati importati da un backup dell'app iOS e salvati solo ${isStaticWeb() ? 'in questo browser' : 'su questo PC'}. ${isStaticWeb() ? 'In questa versione web' : 'Su Windows'} FormaWeb non si collega ad Apple Salute. I valori non disponibili non vengono stimati né completati automaticamente.</span></div>
+    <div class="info-box red">${icon('lock', 17)}<span>Dati importati da un file Apple Salute o da un backup dell'app iOS e salvati solo ${isStaticWeb() ? 'in questo browser' : 'su questo PC'}. FormaWeb non si collega direttamente ad Apple Salute. I valori non disponibili non vengono stimati né completati automaticamente.</span></div>
   </div>`;
   return html;
 }
@@ -627,9 +628,10 @@ function renderSettings() {
   <div class="grid two">
     <div class="stack">
       <section class="card stack">
-        <div class="row top"><div class="icon-tile red">${icon('heart', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Apple Salute e Apple Watch</h2><div class="small muted" style="margin-top:2px">${nHealth ? `${nHealth} ${nHealth === 1 ? 'allenamento importato' : 'allenamenti importati'} da backup` : 'Non collegato'}</div></div></div>
-        <p class="small muted" style="line-height:1.55">${staticMode ? 'In questa versione web la lettura diretta da Apple Salute (HealthKit) non è disponibile' : 'Su Windows la lettura diretta da Apple Salute (HealthKit) non è disponibile'} e FormaWeb non si collega all'app Fitness. Se hai esportato un backup JSON dall'app iOS Forma, puoi importarlo qui per consultare anche gli allenamenti Apple Watch e i loro parametri. La sincronizzazione HealthKit resta esclusiva dell'app iOS su iPhone.</p>
-        <div class="row wrap"><button type="button" class="btn health" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button>${nHealth ? `<button type="button" class="btn soft-red" data-act="gotoHealthProgress">${icon('watch', 16)} Vedi dati Apple Watch</button>` : ''}</div>
+        <div class="row top"><div class="icon-tile red">${icon('heart', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Apple Salute e Apple Watch</h2><div class="small muted" style="margin-top:2px">${nHealth ? `${nHealth} ${nHealth === 1 ? 'allenamento importato' : 'allenamenti importati'} da Apple Salute o backup` : 'Nessun dato importato'}</div></div></div>
+        <p class="small muted" style="line-height:1.55">${staticMode ? 'In questa versione web la sincronizzazione automatica con Apple Salute (HealthKit) non è disponibile' : 'Su Windows la sincronizzazione automatica con Apple Salute (HealthKit) non è disponibile'} e FormaWeb non si collega all'app Fitness. Puoi importare il file esportato da Apple Salute (<strong>export.zip</strong> o <strong>export.xml</strong>) oppure un backup JSON dell'app iOS Forma: allenamenti, calorie, distanza e frequenza cardiaca vengono aggiunti senza toccare gli altri dati. La sincronizzazione HealthKit automatica resta esclusiva dell'app iOS su iPhone.</p>
+        <div class="row wrap">${healthFileInput('Importa file Apple Salute', 'btn health')}<button type="button" class="btn ghost" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button>${nHealth ? `<button type="button" class="btn soft-red" data-act="gotoHealthProgress">${icon('watch', 16)} Vedi dati Apple Watch</button>` : ''}</div>
+        <p class="hint">Formati supportati: <strong>export.zip</strong> (esportazione completa di Salute) e <strong>export.xml</strong> (estratto dallo ZIP). I dati vengono letti nel browser; nessun dato viene caricato su Internet.</p>
       </section>
 
       <section class="card">
@@ -706,9 +708,15 @@ function renderExport() {
         <button type="button" class="btn primary block" data-act="doExport"${state.ui.exportBusy ? ' disabled' : ''}>${state.ui.exportBusy ? '<span class="spinner"></span> Generazione in corso…' : `${icon('download', 16)} ${fmt === 'json' ? 'Esporta backup JSON' : fmt === 'pdf' ? 'Genera e scarica PDF' : 'Genera e scarica CSV'}`}</button>
         <p class="hint">${esc(footerHint)}</p>
       </section>
+      <section class="card stack" id="import-health">
+        <div class="row top"><div class="icon-tile red">${icon('heart', 21)}</div><div class="grow"><h2 style="font-size:16px;font-weight:800">Importa file Apple Salute</h2><div class="small muted" style="margin-top:2px">export.zip oppure export.xml</div></div></div>
+        <p class="small muted" style="line-height:1.55">Legge direttamente l'esportazione di Apple Salute: allenamenti, durata, calorie attive, distanza, frequenza cardiaca media e massima e campioni di frequenza cardiaca. I dati vengono aggiunti alla sezione Apple Watch senza sostituire schede, diario, obiettivi o backup. Nessun valore viene stimato.</p>
+        ${healthFileInput('Scegli file Apple Salute…', 'btn health block')}
+        <p class="hint">${isStaticWeb() ? 'Il file viene letto ed elaborato solo nel browser. Nessun upload su Internet.' : 'Il file viene letto ed elaborato nel browser; i soli allenamenti estratti vengono salvati nell\'archivio locale. Nessun upload su Internet.'}</p>
+      </section>
       <section class="card stack">
-        <h2 style="font-size:16px;font-weight:800">Importa backup JSON</h2>
-        <p class="small muted" style="line-height:1.55">Puoi reimportare un backup creato da FormaWeb o dall'app iOS Forma. L'importazione sostituisce tutti i dati attuali dell'app (schede, calendario, storico, piani alimentari, giornate, dati Apple Salute importati e obiettivi). L'operazione non è reversibile: esporta prima un backup se necessario.</p>
+        <h2 style="font-size:16px;font-weight:800">Importa backup JSON di Forma</h2>
+        <p class="small muted" style="line-height:1.55">Puoi reimportare un backup creato da FormaWeb o dall'app iOS Forma. L'importazione sostituisce tutti i dati attuali dell'app (schede, calendario, storico, piani alimentari, giornate, dati Apple Salute importati e obiettivi). L'operazione non è reversibile: esporta prima un backup se necessario. L'esportazione di Apple Salute non è un backup di Forma: per quella usa la sezione qui sopra.</p>
         <label class="btn soft-blue block" style="cursor:pointer">${icon('upload', 16)} Scegli file JSON…<input type="file" id="import-file" accept=".json,application/json" data-change="importFile" hidden></label>
         <p class="hint">${isStaticWeb() ? 'Il file viene letto ed elaborato solo nel browser. Nessun upload su Internet.' : 'Il file viene letto solo in locale dal browser e inviato all\'app in esecuzione su 127.0.0.1. Nessun upload su Internet.'}</p>
       </section>

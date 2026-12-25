@@ -161,6 +161,9 @@ function esc(value) {
   return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function nl2br(value) { return esc(value).replace(/\n/g, '<br>'); }
+function healthFileInput(label, cls = 'btn health') {
+  return `<label class="${cls}" style="cursor:pointer">${icon('upload', 16)} ${esc(label)}<input type="file" accept=".zip,.xml,application/zip,application/xml,text/xml" data-change="importHealthFile" hidden></label>`;
+}
 function uid() {
   if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {

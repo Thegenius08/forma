@@ -328,6 +328,8 @@ def import_backup(conn, raw: bytes):
     if not isinstance(data, dict):
         raise core.ActionError("Il file non è un backup JSON valido di Forma.")
     if data.get("schemaVersion") != 1:
+        if data.get("schemaVersion") is None:
+            raise core.ActionError("Il file non è un backup di Forma (manca schemaVersion). Per i dati Apple Salute usa «Importa file Apple Salute» con export.zip o export.xml.")
         raise core.ActionError(f"Schema del backup non supportato (versione {data.get('schemaVersion')}). Versione supportata: 1.")
     for key in ("workoutPlans", "workoutSessions", "calendarEvents", "nutritionPlans", "nutritionDays", "healthWorkouts"):
         if key in data and not isinstance(data[key], list):

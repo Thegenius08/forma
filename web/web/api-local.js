@@ -201,6 +201,33 @@
 
   // MARK: Azioni
 
+  function optionalNumber(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = num(v, NaN);
+    return Number.isFinite(n) ? n : null;
+  }
+  function normalizeHealthWorkout(raw) {
+    const samples = (Array.isArray(raw.heartRateSamples) ? raw.heartRateSamples : []).map(s => ({
+      id: clean(s && s.id) || uid(), timestamp: normalizeISO(s && s.timestamp), bpm: Math.max(0, num(s && s.bpm, 0)),
+    })).filter(s => s.bpm > 0).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    return {
+      healthKitUUID: clean(raw.healthKitUUID) || uid(),
+      activityTypeRaw: intv(raw.activityTypeRaw, 0),
+      activityName: clean(raw.activityName) || 'Allenamento',
+      symbolName: clean(raw.symbolName) || 'figure.mixed.cardio',
+      startDate: normalizeISO(raw.startDate), endDate: normalizeISO(raw.endDate),
+      durationSeconds: Math.max(0, num(raw.durationSeconds, 0)),
+      activeEnergyKcal: optionalNumber(raw.activeEnergyKcal),
+      distanceMeters: optionalNumber(raw.distanceMeters),
+      distanceTypeName: clean(raw.distanceTypeName) || null,
+      averageHeartRate: optionalNumber(raw.averageHeartRate),
+      maxHeartRate: optionalNumber(raw.maxHeartRate),
+      sourceName: clean(raw.sourceName), sourceBundleID: clean(raw.sourceBundleID),
+      deviceName: clean(raw.deviceName) || null, importedAt: normalizeISO(raw.importedAt),
+      heartRateSamples: samples,
+    };
+  }
+
   const ACTIONS = {
     save_plan(p) {
       const name = clean(p.name);
@@ -564,6 +591,35 @@
       state.settings.dashboard = next; state.settings.updatedAt = nowISO();
       return { dashboard: next };
     },
+    merge_health_workouts(p) {
+      const incoming = p && Array.isArray(p.healthWorkouts) ? p.healthWorkouts : null;
+      if (!incoming || !incoming.length) fail('Nessun allenamento Apple Salute da importare.');
+      const byId = new Map(state.healthWorkouts.map(w => [w.healthKitUUID, w]));
+      const fingerprint = new Map(state.healthWorkouts.map(w => [`${w.startDate}|${w.endDate}|${w.activityName}`, w.healthKitUUID]));
+      const seen = new Set();
+      let added = 0, updated = 0, skipped = 0, samples = 0;
+      for (const raw of incoming) {
+        if (!raw || typeof raw !== 'object') continue;
+        const w = normalizeHealthWorkout(raw);
+        if (seen.has(w.healthKitUUID)) continue;
+        seen.add(w.healthKitUUID);
+        const fp = `${w.startDate}|${w.endDate}|${w.activityName}`;
+        const existing = byId.get(w.healthKitUUID);
+        if (!existing) {
+          const otherId = fingerprint.get(fp);
+          if (otherId && otherId !== w.healthKitUUID) { skipped++; continue; }
+          state.healthWorkouts.push(w);
+          byId.set(w.healthKitUUID, w);
+          added++;
+        } else {
+          Object.assign(existing, w);
+          updated++;
+        }
+        fingerprint.set(fp, w.healthKitUUID);
+        samples += w.heartRateSamples.length;
+      }
+      return { added, updated, skipped, total: added + updated, samples };
+    },
     delete_imported_health() { state.healthWorkouts = []; return {}; },
     delete_all_data() {
       const fresh = defaultState();
@@ -613,7 +669,7 @@
     let data;
     try { data = JSON.parse(rawText); } catch (err) { fail('Il file non è un backup JSON valido: ' + err.message); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) fail('Il file non è un backup JSON valido di Forma.');
-    if (data.schemaVersion !== 1) fail(`Schema del backup non supportato (versione ${data.schemaVersion}). Versione supportata: 1.`);
+    if (data.schemaVersion !== 1) fail(data.schemaVersion === undefined ? 'Il file non è un backup di Forma (manca schemaVersion). Per i dati Apple Salute usa «Importa file Apple Salute» con export.zip o export.xml.' : `Schema del backup non supportato (versione ${data.schemaVersion}). Versione supportata: 1.`);
     for (const key of ['workoutPlans', 'workoutSessions', 'calendarEvents', 'nutritionPlans', 'nutritionDays', 'healthWorkouts']) {
       if (key in data && !Array.isArray(data[key])) fail(`Backup non valido: '${key}' deve essere una lista.`);
     }

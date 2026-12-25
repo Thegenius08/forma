@@ -528,6 +528,31 @@ document.addEventListener('click', async (e) => {
         });
         break;
       }
+      case 'confirmHealthImport': {
+        const modal = topModal();
+        if (!modal || modal.type !== 'healthImportConfirm' || modal.busy) break;
+        modal.busy = true;
+        renderModals();
+        try {
+          const res = await apiAction('merge_health_workouts', { healthWorkouts: modal.result.workouts, fileName: modal.result.fileName });
+          state.ui.modals = state.ui.modals.filter(m => m !== modal);
+          await refresh();
+          state.ui.chartSel = {};
+          render(true);
+          if (res.total > 0) {
+            const parts = [`${res.added} nuovi`, `${res.updated} aggiornati`];
+            if (res.skipped) parts.push(`${res.skipped} duplicati ignorati`);
+            toast(`Apple Salute: ${res.total} allenamenti (${parts.join(', ')}) · ${res.samples} campioni FC.`, 'success');
+          } else {
+            toast(`Apple Salute: nessun nuovo allenamento (${res.skipped} duplicati già presenti).`, 'success');
+          }
+        } catch (err) {
+          modal.busy = false;
+          renderModals();
+          toast(err.message || 'Importazione Apple Salute non riuscita.', 'error');
+        }
+        break;
+      }
       case 'toggleDash': {
         const prefs = dashboardPrefs();
         const key = el.dataset.key;
@@ -766,6 +791,27 @@ document.addEventListener('change', async (e) => {
         title: 'Importare il backup?', message: 'Tutti i dati attuali dell\'app (schede, calendario, storico, piani alimentari, giornate, dati Apple Salute importati e obiettivi) verranno sostituiti con quelli del backup. L\'operazione non è reversibile.', confirmLabel: 'Sostituisci tutti i dati', danger: true,
         onConfirm: async () => { await importBackupText(text); },
       });
+      return;
+    }
+    if (kind === 'importHealthFile') {
+      const file = el.files && el.files[0];
+      el.value = '';
+      if (!file) return;
+      if (!window.HealthImport) { toast('Lettura dei file Apple Salute non disponibile.', 'error'); return; }
+      const token = uid();
+      openModal({ type: 'healthImportBusy', id: token, fileName: file.name || 'file selezionato' });
+      await new Promise(resolve => setTimeout(resolve, 60));
+      try {
+        const result = await HealthImport.parseFile(file);
+        const busyIndex = state.ui.modals.findIndex(m => m.type === 'healthImportBusy' && m.id === token);
+        if (busyIndex < 0) return;
+        state.ui.modals.splice(busyIndex, 1);
+        openModal({ type: 'healthImportConfirm', result, busy: false });
+      } catch (err) {
+        const busyIndex = state.ui.modals.findIndex(m => m.type === 'healthImportBusy' && m.id === token);
+        if (busyIndex >= 0) { state.ui.modals.splice(busyIndex, 1); renderModals(); }
+        toast(err && err.message ? err.message : 'Importazione Apple Salute non riuscita.', 'error');
+      }
       return;
     }
   } catch (err) {

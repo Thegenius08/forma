@@ -193,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_action(self):
         conn = None
         try:
-            raw = self._read_body()
+            raw = self._read_body(max_bytes=64 * 1024 * 1024)
             body = json.loads(raw.decode("utf-8")) if raw else {}
             action_type = body.get("type")
             payload = body.get("payload") or {}
