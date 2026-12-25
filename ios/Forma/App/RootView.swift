@@ -36,6 +36,7 @@ struct RootView: View {
                 .tag(AppTab.settings)
         }
         .tint(Theme.brand)
+        .modifier(LiquidGlassTabBarModifier())
         .task {
             await performInitialSetup()
         }
@@ -67,6 +68,20 @@ struct RootView: View {
         await healthManager.refreshAuthorizationStatus()
         if healthManager.hasRequestedAuthorization {
             await healthManager.sync(context: modelContext)
+        }
+    }
+}
+
+
+/// Su iOS 26 la TabView nativa adotta già Liquid Glass; qui abilitiamo solo
+/// il comportamento di minimizzazione durante lo scorrimento.
+private struct LiquidGlassTabBarModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
         }
     }
 }

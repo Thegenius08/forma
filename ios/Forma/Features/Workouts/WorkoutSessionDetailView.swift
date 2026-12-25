@@ -21,7 +21,7 @@ struct WorkoutSessionDetailView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text("La sessione potrebbe essere stata eliminata.")
             )
-            .background(Theme.background.ignoresSafeArea())
+            .background(Theme.ambientBackground)
         }
     }
 }
@@ -71,7 +71,7 @@ struct WorkoutSessionDetailContent: View {
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Sessione")
         .navigationBarTitleDisplayMode(.inline)
     }

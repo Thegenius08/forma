@@ -103,7 +103,7 @@ struct DashboardView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 28)
             }
-            .background(Theme.background.ignoresSafeArea())
+            .background(Theme.ambientBackground)
             .navigationTitle("Oggi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -159,7 +159,7 @@ struct DashboardView: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Theme.brand)
                 .frame(width: 44, height: 44)
-                .background(Theme.brand.opacity(0.12), in: Circle())
+                .liquidGlassCapsule(tint: Theme.brand)
                 .accessibilityHidden(true)
         }
         .padding(.top, 4)
@@ -523,7 +523,7 @@ struct DashboardHeroCard: View {
                                 .foregroundStyle(Theme.brandDeep)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
-                                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .liquidGlassSurface(cornerRadius: 14, tint: .white, interactive: true, fallback: .white)
                         }
                         .buttonStyle(.plain)
                     }
@@ -533,7 +533,7 @@ struct DashboardHeroCard: View {
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
-                                .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .liquidGlassSurface(cornerRadius: 14, tint: .white, interactive: true, fallback: Color.white.opacity(0.16))
                         }
                         .buttonStyle(.plain)
                     }

@@ -98,7 +98,7 @@ struct EventEditorView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle(event == nil ? "Nuovo allenamento" : "Modifica allenamento")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

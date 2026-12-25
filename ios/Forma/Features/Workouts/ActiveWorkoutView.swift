@@ -33,7 +33,7 @@ struct ActiveWorkoutView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text("L'allenamento potrebbe essere stato annullato o eliminato.")
             )
-            .background(Theme.background.ignoresSafeArea())
+            .background(Theme.ambientBackground)
         }
     }
 }
@@ -84,7 +84,7 @@ struct ActiveWorkoutContent: View {
             .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Allenamento in corso")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

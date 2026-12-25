@@ -67,6 +67,7 @@
 		00000000000000000000009A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000099 /* Assets.xcassets */; };
 		000000000000000000000201 /* FormaCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000200 /* FormaCoreTests.swift */; };
 		000000000000000000000203 /* ProgressHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000202 /* ProgressHomeView.swift */; };
+		000000000000000000000205 /* FoodRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000204 /* FoodRecognitionService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -143,6 +144,7 @@
 		00000000000000000000009B /* Forma.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Forma.entitlements; sourceTree = "<group>"; };
 		000000000000000000000200 /* FormaCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormaCoreTests.swift; sourceTree = "<group>"; };
 		000000000000000000000202 /* ProgressHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressHomeView.swift; sourceTree = "<group>"; };
+		000000000000000000000204 /* FoodRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodRecognitionService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -321,6 +323,7 @@
 				000000000000000000000079 /* Export */,
 				000000000000000000000082 /* HealthKitClient.swift */,
 				000000000000000000000084 /* HealthKitManager.swift */,
+				000000000000000000000204 /* FoodRecognitionService.swift */,
 				000000000000000000000086 /* NutritionScheduler.swift */,
 				000000000000000000000088 /* UserSettingsStore.swift */,
 				00000000000000000000008A /* WorkoutScheduler.swift */,
@@ -509,6 +512,7 @@
 				000000000000000000000096 /* MacroKind.swift in Sources */,
 				000000000000000000000098 /* Theme.swift in Sources */,
 				000000000000000000000203 /* ProgressHomeView.swift in Sources */,
+				000000000000000000000205 /* FoodRecognitionService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -661,7 +665,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Forma.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -677,7 +681,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = it.forma.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -694,7 +698,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Forma.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -710,7 +714,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = it.forma.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

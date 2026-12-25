@@ -79,7 +79,7 @@ struct PlanEditorView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle(plan == nil ? "Nuova scheda" : "Modifica scheda")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

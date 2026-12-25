@@ -132,7 +132,7 @@ struct ExportView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Esporta e backup")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $sharePayload) { payload in

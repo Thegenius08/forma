@@ -61,7 +61,7 @@ struct GoalsSettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Obiettivi giornalieri")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

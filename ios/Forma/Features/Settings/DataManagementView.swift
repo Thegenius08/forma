@@ -78,7 +78,7 @@ struct DataManagementView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Gestione dati")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(

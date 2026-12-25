@@ -3,6 +3,102 @@ import SwiftUI
 
 // MARK: - Superfici
 
+// MARK: - Liquid Glass
+
+/// Superficie Liquid Glass su iOS 26+, con fallback materiale/solido sulle
+/// versioni precedenti e quando l'utente riduce la trasparenza.
+struct LiquidGlassSurface: ViewModifier {
+    var cornerRadius: CGFloat = 24
+    var tint: Color? = nil
+    var interactive: Bool = false
+    var fallback: Color = Theme.card
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            if interactive {
+                content.glassEffect(
+                    .regular.tint((tint ?? Theme.brand).opacity(0.16)).interactive(),
+                    in: .rect(cornerRadius: cornerRadius)
+                )
+            } else if let tint {
+                content.glassEffect(
+                    .regular.tint(tint.opacity(0.14)),
+                    in: .rect(cornerRadius: cornerRadius)
+                )
+            } else {
+                content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            }
+        } else {
+            content.background(
+                fallback,
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
+        }
+    }
+}
+
+struct LiquidGlassCapsule: ViewModifier {
+    var tint: Color = Theme.brand
+    var interactive: Bool = false
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            if interactive {
+                content.glassEffect(.regular.tint(tint.opacity(0.18)).interactive(), in: .capsule)
+            } else {
+                content.glassEffect(.regular.tint(tint.opacity(0.14)), in: .capsule)
+            }
+        } else {
+            content.background(tint.opacity(0.14), in: Capsule())
+        }
+    }
+}
+
+extension View {
+    @MainActor
+    func liquidGlassSurface(
+        cornerRadius: CGFloat = 24,
+        tint: Color? = nil,
+        interactive: Bool = false,
+        fallback: Color = Theme.card
+    ) -> some View {
+        modifier(LiquidGlassSurface(
+            cornerRadius: cornerRadius,
+            tint: tint,
+            interactive: interactive,
+            fallback: fallback
+        ))
+    }
+
+    @MainActor
+    func liquidGlassCapsule(tint: Color = Theme.brand, interactive: Bool = false) -> some View {
+        modifier(LiquidGlassCapsule(tint: tint, interactive: interactive))
+    }
+
+    /// Pulsante Liquid Glass nativo su iOS 26+, bordered/borderedProminent prima.
+    @MainActor @ViewBuilder
+    func liquidGlassButton(prominent: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominent {
+                buttonStyle(.glassProminent)
+            } else {
+                buttonStyle(.glass)
+            }
+        } else if prominent {
+            buttonStyle(.borderedProminent)
+        } else {
+            buttonStyle(.bordered)
+        }
+    }
+}
+
+
 struct CardBackground: ViewModifier {
     var padding: CGFloat = 16
     var cornerRadius: CGFloat = 24
@@ -11,12 +107,12 @@ struct CardBackground: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .liquidGlassSurface(cornerRadius: cornerRadius)
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(Theme.separator, lineWidth: 0.8)
             )
-            .shadow(color: Color.black.opacity(0.05), radius: 12, x: 0, y: 5)
+            .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 4)
     }
 }
 
@@ -68,7 +164,7 @@ struct TagChip: View {
         .foregroundStyle(color)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(color.opacity(0.14), in: Capsule())
+        .liquidGlassCapsule(tint: color)
     }
 }
 
@@ -89,7 +185,7 @@ struct StatusBadge: View {
         .foregroundStyle(color)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(color.opacity(0.14), in: Capsule())
+        .liquidGlassCapsule(tint: color)
     }
 }
 
@@ -100,13 +196,25 @@ struct IconTile: View {
     var tint: Color = Theme.brand
     var size: CGFloat = 38
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.44, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityHidden(true)
+        if #available(iOS 26.0, *), !reduceTransparency {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.44, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: size, height: size)
+                .liquidGlassSurface(cornerRadius: size * 0.28, tint: tint, fallback: tint)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.44, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -125,7 +233,7 @@ struct StatTile: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(tint)
                 .frame(width: 30, height: 30)
-                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .liquidGlassSurface(cornerRadius: 9, tint: tint, fallback: tint.opacity(0.14))
             Text(value)
                 .font(.system(.title3, design: .rounded, weight: .bold))
                 .foregroundStyle(.primary)
@@ -268,7 +376,7 @@ struct EmptyStateView: View {
                 .font(.system(size: 30, weight: .semibold))
                 .foregroundStyle(Theme.brand)
                 .frame(width: 68, height: 68)
-                .background(Theme.brand.opacity(0.12), in: Circle())
+                .liquidGlassCapsule(tint: Theme.brand)
                 .accessibilityHidden(true)
             VStack(spacing: 6) {
                 Text(title)
@@ -282,7 +390,7 @@ struct EmptyStateView: View {
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
+                    .liquidGlassButton(prominent: true)
                     .tint(Theme.brand)
                     .controlSize(.large)
             }
@@ -313,7 +421,7 @@ struct InfoBanner: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .liquidGlassSurface(cornerRadius: 14, tint: tint, fallback: tint.opacity(0.09))
     }
 }
 
@@ -330,7 +438,7 @@ struct ErrorBanner: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .liquidGlassSurface(cornerRadius: 14, tint: .red, fallback: Color.red.opacity(0.10))
     }
 }
 

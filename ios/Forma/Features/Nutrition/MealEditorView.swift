@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 import UIKit
-import Vision
 
 struct MealEditorRequest: Identifiable {
     let id = UUID()
@@ -20,7 +19,10 @@ struct MealEditorView: View {
 
     @State private var draft: MealDraft
     @State private var foodRequest: FoodEditorRequest?
-    @State private var cameraPresented = false
+    @State private var imagePickerSource: FoodImagePickerSource?
+    @State private var recognitionResult: FoodRecognitionResult?
+    @State private var recognitionImage: UIImage?
+    @State private var isRecognizing = false
     @State private var cameraError: String?
     @State private var errorMessage: String?
     let navigationTitle: String
@@ -74,12 +76,21 @@ struct MealEditorView: View {
 
             Section {
                 Button {
-                    cameraPresented = true
+                    imagePickerSource = .camera
                 } label: {
                     Label("Riconosci alimento dalla fotocamera", systemImage: "camera.viewfinder")
                         .font(.headline)
                         .foregroundStyle(Theme.nutrition)
                 }
+                .disabled(isRecognizing)
+                Button {
+                    imagePickerSource = .photoLibrary
+                } label: {
+                    Label("Riconosci alimento da una foto", systemImage: "photo.on.rectangle.angled")
+                        .font(.headline)
+                        .foregroundStyle(Theme.nutrition)
+                }
+                .disabled(isRecognizing)
                 Button {
                     foodRequest = FoodEditorRequest(index: nil, draft: FoodDraft())
                 } label: {
@@ -94,7 +105,7 @@ struct MealEditorView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -124,17 +135,39 @@ struct MealEditorView: View {
                 }
             }
         }
-        .sheet(isPresented: $cameraPresented) {
-            FoodCameraView(onCancel: { cameraPresented = false }) { image in
-                cameraPresented = false
-                Task {
-                    do {
-                        let draft = try await FoodRecognitionService.recognize(image: image)
-                        foodRequest = FoodEditorRequest(index: nil, draft: draft)
-                    } catch {
-                        cameraError = error.localizedDescription
-                    }
+        .sheet(item: $imagePickerSource) { source in
+            FoodImagePickerView(source: source, onCancel: { imagePickerSource = nil }) { image in
+                imagePickerSource = nil
+                recognize(image)
+            }
+        }
+        .sheet(item: $recognitionResult) { result in
+            NavigationStack {
+                FoodRecognitionResultView(result: result, image: recognitionImage) { draft in
+                    draftItemsAppend(draft)
+                } onEdit: { draft in
+                    foodRequest = FoodEditorRequest(index: nil, draft: draft)
                 }
+            }
+            .presentationDetents([.large])
+        }
+        .overlay {
+            if isRecognizing {
+                VStack(spacing: 12) {
+                    ProgressView()
+                        .controlSize(.large)
+                    Text("Analizzo la foto sul dispositivo…")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Confronto più ritagli con 125 alimenti. Nessuna foto viene inviata online.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(22)
+                .frame(maxWidth: 320)
+                .liquidGlassSurface(cornerRadius: 28, tint: Theme.nutrition)
+                .shadow(color: Color.black.opacity(0.16), radius: 24, x: 0, y: 10)
+                .accessibilityElement(children: .combine)
             }
         }
         .alert("Controlla i dati", isPresented: errorAlertBinding) {
@@ -154,6 +187,23 @@ struct MealEditorView: View {
                 if !isPresented { errorMessage = nil }
             }
         )
+    }
+
+    private func draftItemsAppend(_ food: FoodDraft) {
+        draft.items.append(food)
+    }
+
+    private func recognize(_ image: UIImage) {
+        recognitionImage = image
+        isRecognizing = true
+        Task {
+            defer { isRecognizing = false }
+            do {
+                recognitionResult = try await FoodRecognitionService.recognize(image: image)
+            } catch {
+                cameraError = error.localizedDescription
+            }
+        }
     }
 
     private func deleteItems(at offsets: IndexSet) {
@@ -270,7 +320,7 @@ struct FoodEditorView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Alimento")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -333,166 +383,313 @@ struct FoodEditorView: View {
     }
 }
 
-private struct FoodCameraView: UIViewControllerRepresentable {
+enum FoodImagePickerSource: Identifiable {
+    case camera
+    case photoLibrary
+
+    var id: String {
+        switch self {
+        case .camera: "camera"
+        case .photoLibrary: "photoLibrary"
+        }
+    }
+
+    var uiSource: UIImagePickerController.SourceType {
+        switch self {
+        case .camera:
+            UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        case .photoLibrary:
+            .photoLibrary
+        }
+    }
+}
+
+private struct FoodImagePickerView: UIViewControllerRepresentable {
+    let source: FoodImagePickerSource
     let onCancel: () -> Void
     let onImage: (UIImage) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onImage: onImage, onCancel: onCancel) }
+
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
-        picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        picker.sourceType = source.uiSource
         picker.delegate = context.coordinator
         picker.allowsEditing = false
         return picker
     }
+
     func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
 
     final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
         let onImage: (UIImage) -> Void
         let onCancel: () -> Void
+
         init(onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
             self.onImage = onImage
             self.onCancel = onCancel
         }
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage { onImage(image) } else { onCancel() }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let image = info[.originalImage] as? UIImage {
+                onImage(image)
+            } else {
+                onCancel()
+            }
         }
+
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             onCancel()
         }
     }
 }
 
-private enum FoodRecognitionService {
-    struct Candidate { let name: String; let calories: Double; let protein: Double; let carbs: Double; let fat: Double }
+private struct FoodRecognitionResultView: View {
+    @Environment(\.dismiss) private var dismiss
 
-    /// Sendable mirror of `VNClassificationObservation` so values can safely cross the continuation.
-    private struct Classification: Sendable {
-        let identifier: String
-        let confidence: Float
+    let result: FoodRecognitionResult
+    let image: UIImage?
+    let onConfirm: (FoodDraft) -> Void
+    let onEdit: (FoodDraft) -> Void
+
+    @State private var selectedID: String
+    @State private var grams: Double
+
+    init(
+        result: FoodRecognitionResult,
+        image: UIImage?,
+        onConfirm: @escaping (FoodDraft) -> Void,
+        onEdit: @escaping (FoodDraft) -> Void
+    ) {
+        self.result = result
+        self.image = image
+        self.onConfirm = onConfirm
+        self.onEdit = onEdit
+        let first = result.candidates.first
+        _selectedID = State(initialValue: first?.id ?? "")
+        _grams = State(initialValue: first?.defaultPortionGrams ?? 100)
     }
 
-    static func recognize(image: UIImage) async throws -> FoodDraft {
-        guard let cgImage = image.cgImage else { throw RecognitionError.invalidImage }
-        let observations = try await classify(cgImage: cgImage, orientation: CGImagePropertyOrientation(image.imageOrientation))
-        let labels = observations
-            .filter { $0.confidence >= 0.08 }
-            .map { $0.identifier.lowercased() }
-        guard let candidate = labels.compactMap(match).first else { throw RecognitionError.notRecognized }
-        var draft = FoodDraft()
-        draft.name = candidate.name
-        draft.quantity = 100
-        draft.unit = "g"
-        draft.calories = candidate.calories
-        draft.protein = candidate.protein
-        draft.carbs = candidate.carbs
-        draft.fat = candidate.fat
-        draft.notes = "Riconosciuto dalla fotocamera: verifica quantità e valori."
-        return draft
+    private var selected: FoodRecognitionCandidate? {
+        result.candidates.first { $0.id == selectedID } ?? result.candidates.first
     }
 
-    /// Runs `VNClassifyImageRequest` on a background queue and bridges it to async/await.
-    /// The continuation type is spelled out explicitly, and it is resumed exactly once
-    /// from a single `do/catch` because `perform(_:)` is synchronous and fills in `results`.
-    private static func classify(cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> [Classification] {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[Classification], Error>) in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNClassifyImageRequest()
-                do {
-                    try VNImageRequestHandler(cgImage: cgImage, orientation: orientation).perform([request])
-                    // `VNClassifyImageRequest.results` is already `[VNClassificationObservation]?`;
-                    // no downcast is needed.
-                    let results = (request.results ?? []).map {
-                        Classification(identifier: $0.identifier, confidence: $0.confidence)
-                    }
-                    continuation.resume(returning: results)
-                } catch {
-                    continuation.resume(throwing: error)
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .overlay(alignment: .bottomLeading) {
+                            Label("Analisi locale · \(result.analyzedCrops) ritagli", systemImage: "lock.shield.fill")
+                                .font(.caption.weight(.bold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .liquidGlassCapsule(tint: Theme.brand)
+                                .padding(12)
+                        }
+                        .accessibilityLabel("Foto dell'alimento analizzata")
                 }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Che alimento è?")
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                    Text("Scegli il risultato corretto: la foto da sola non misura peso, olio o ricetta.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(spacing: 10) {
+                    ForEach(result.candidates) { candidate in
+                        candidateRow(candidate)
+                    }
+                }
+
+                if let selected {
+                    portionEditor(selected)
+                    estimateCard(selected)
+                }
+
+                InfoBanner(
+                    text: "Valori indicativi per 100 g dall’archivio FormaWeb da 97 alimenti, più 28 alimenti comuni iOS. L'intervallo calorie tiene conto dell'incertezza di riconoscimento e porzione.",
+                    symbol: "info.circle.fill",
+                    tint: Theme.nutrition
+                )
+            }
+            .padding(16)
+            .padding(.bottom, 12)
+        }
+        .background(Theme.ambientBackground)
+        .navigationTitle("Riconoscimento alimento")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Annulla") { dismiss() }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let selected {
+                VStack(spacing: 10) {
+                    Button {
+                        onConfirm(selected.makeDraft(grams: grams))
+                        dismiss()
+                    } label: {
+                        Label("Aggiungi al pasto", systemImage: "plus.circle.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .liquidGlassButton(prominent: true)
+                    .tint(Theme.nutrition)
+                    .controlSize(.large)
+
+                    Button("Modifica valori manualmente") {
+                        onEdit(selected.makeDraft(grams: grams))
+                        dismiss()
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .liquidGlassSurface(cornerRadius: 28, tint: Theme.nutrition)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
             }
         }
     }
 
-    private static func match(_ label: String) -> Candidate? {
-        let catalog: [(Candidate, [String])] = [
-            (Candidate(name: "Ananas", calories: 50, protein: 0.5, carbs: 13, fat: 0.1), ["pineapple"]),
-            (Candidate(name: "Melanzana", calories: 25, protein: 1, carbs: 6, fat: 0.2), ["eggplant", "aubergine"]),
-            (Candidate(name: "Hamburger", calories: 295, protein: 17, carbs: 24, fat: 14), ["hamburger", "cheeseburger", "burger"]),
-            (Candidate(name: "Hot dog", calories: 290, protein: 10, carbs: 23, fat: 18), ["hot_dog", "hot dog", "hotdog"]),
-            (Candidate(name: "Patatine fritte", calories: 312, protein: 3.4, carbs: 41, fat: 15), ["french_fries", "french fries", "fries"]),
-            (Candidate(name: "Gelato", calories: 207, protein: 3.5, carbs: 24, fat: 11), ["ice_cream", "ice cream", "gelato"]),
-            (Candidate(name: "Pizza", calories: 266, protein: 11, carbs: 33, fat: 10), ["pizza"]),
-            (Candidate(name: "Pasta", calories: 157, protein: 5.8, carbs: 31, fat: 0.9), ["pasta", "spaghetti", "macaroni", "noodle"]),
-            (Candidate(name: "Riso", calories: 130, protein: 2.7, carbs: 28, fat: 0.3), ["rice", "risotto"]),
-            (Candidate(name: "Sushi", calories: 143, protein: 6, carbs: 25, fat: 1.5), ["sushi"]),
-            (Candidate(name: "Panino / sandwich", calories: 250, protein: 10, carbs: 30, fat: 9), ["sandwich", "panini"]),
-            (Candidate(name: "Taco / burrito", calories: 226, protein: 9, carbs: 25, fat: 10), ["taco", "burrito"]),
-            (Candidate(name: "Zuppa", calories: 60, protein: 3, carbs: 8, fat: 2), ["soup", "minestrone"]),
-            (Candidate(name: "Insalata", calories: 20, protein: 1.4, carbs: 3.5, fat: 0.2), ["salad", "lettuce"]),
-            (Candidate(name: "Pollo", calories: 165, protein: 31, carbs: 0, fat: 3.6), ["chicken", "poultry"]),
-            (Candidate(name: "Salmone", calories: 208, protein: 20, carbs: 0, fat: 13), ["salmon"]),
-            (Candidate(name: "Pesce", calories: 120, protein: 20, carbs: 0, fat: 4), ["fish", "tuna", "seafood"]),
-            (Candidate(name: "Gamberi", calories: 99, protein: 24, carbs: 0.2, fat: 0.3), ["shrimp", "prawn"]),
-            (Candidate(name: "Bistecca / manzo", calories: 250, protein: 26, carbs: 0, fat: 15), ["steak", "beef"]),
-            (Candidate(name: "Maiale", calories: 242, protein: 27, carbs: 0, fat: 14), ["pork", "ham", "bacon", "sausage"]),
-            (Candidate(name: "Uovo", calories: 143, protein: 12.6, carbs: 1.1, fat: 9.5), ["egg", "omelette", "omelet"]),
-            (Candidate(name: "Formaggio", calories: 350, protein: 25, carbs: 1.3, fat: 27), ["cheese"]),
-            (Candidate(name: "Yogurt", calories: 59, protein: 3.5, carbs: 4.7, fat: 3.3), ["yogurt", "yoghurt"]),
-            (Candidate(name: "Latte", calories: 42, protein: 3.4, carbs: 5, fat: 1), ["milk"]),
-            (Candidate(name: "Pane", calories: 265, protein: 9, carbs: 49, fat: 3.2), ["bread", "bagel", "baguette", "toast"]),
-            (Candidate(name: "Croissant / brioche", calories: 406, protein: 8, carbs: 46, fat: 21), ["croissant", "brioche", "pastry"]),
-            (Candidate(name: "Torta / dolce", calories: 350, protein: 5, carbs: 55, fat: 13), ["cake", "pie", "dessert", "muffin", "cupcake"]),
-            (Candidate(name: "Biscotti", calories: 480, protein: 6, carbs: 65, fat: 20), ["cookie", "biscuit"]),
-            (Candidate(name: "Ciambella", calories: 452, protein: 5, carbs: 51, fat: 25), ["donut", "doughnut"]),
-            (Candidate(name: "Pancake / waffle", calories: 291, protein: 6, carbs: 43, fat: 10), ["pancake", "waffle"]),
-            (Candidate(name: "Cioccolato", calories: 546, protein: 5, carbs: 61, fat: 31), ["chocolate"]),
-            (Candidate(name: "Popcorn", calories: 387, protein: 13, carbs: 78, fat: 4.5), ["popcorn"]),
-            (Candidate(name: "Frutta secca", calories: 600, protein: 18, carbs: 20, fat: 50), ["almond", "walnut", "peanut", "hazelnut", "cashew", "nuts"]),
-            (Candidate(name: "Avocado", calories: 160, protein: 2, carbs: 9, fat: 15), ["avocado"]),
-            (Candidate(name: "Patata", calories: 77, protein: 2, carbs: 17, fat: 0.1), ["potato"]),
-            (Candidate(name: "Pomodoro", calories: 18, protein: 0.9, carbs: 3.9, fat: 0.2), ["tomato"]),
-            (Candidate(name: "Carota", calories: 41, protein: 0.9, carbs: 10, fat: 0.2), ["carrot"]),
-            (Candidate(name: "Broccoli", calories: 34, protein: 2.8, carbs: 7, fat: 0.4), ["broccoli"]),
-            (Candidate(name: "Cetriolo", calories: 15, protein: 0.7, carbs: 3.6, fat: 0.1), ["cucumber"]),
-            (Candidate(name: "Peperone", calories: 31, protein: 1, carbs: 6, fat: 0.3), ["bell_pepper", "bell pepper", "pepper"]),
-            (Candidate(name: "Funghi", calories: 22, protein: 3.1, carbs: 3.3, fat: 0.3), ["mushroom"]),
-            (Candidate(name: "Mais", calories: 96, protein: 3.4, carbs: 21, fat: 1.5), ["corn"]),
-            (Candidate(name: "Mela", calories: 52, protein: 0.3, carbs: 14, fat: 0.2), ["apple", "granny smith"]),
-            (Candidate(name: "Banana", calories: 89, protein: 1.1, carbs: 23, fat: 0.3), ["banana"]),
-            (Candidate(name: "Arancia / agrumi", calories: 47, protein: 0.9, carbs: 12, fat: 0.1), ["orange", "lemon", "lime", "citrus", "grapefruit"]),
-            (Candidate(name: "Fragole", calories: 32, protein: 0.7, carbs: 7.7, fat: 0.3), ["strawberry", "strawberries"]),
-            (Candidate(name: "Uva", calories: 69, protein: 0.7, carbs: 18, fat: 0.2), ["grape", "grapes"]),
-            (Candidate(name: "Pera", calories: 57, protein: 0.4, carbs: 15, fat: 0.1), ["pear"]),
-            (Candidate(name: "Pesca", calories: 39, protein: 0.9, carbs: 10, fat: 0.3), ["peach"]),
-            (Candidate(name: "Anguria / melone", calories: 30, protein: 0.6, carbs: 8, fat: 0.2), ["watermelon", "melon", "cantaloupe"]),
-            (Candidate(name: "Ciliegie", calories: 63, protein: 1.1, carbs: 16, fat: 0.2), ["cherry", "cherries"]),
-            (Candidate(name: "Mango", calories: 60, protein: 0.8, carbs: 15, fat: 0.4), ["mango"]),
-            (Candidate(name: "Caffè", calories: 2, protein: 0.3, carbs: 0, fat: 0), ["coffee", "espresso", "cappuccino"])
-        ]
-        return catalog.first { _, keys in keys.contains { label.contains($0) } }.map(\.0)
+    private func candidateRow(_ candidate: FoodRecognitionCandidate) -> some View {
+        let isSelected = candidate.id == selected?.id
+        return Button {
+            withAnimation(.snappy(duration: 0.22)) {
+                selectedID = candidate.id
+                grams = candidate.defaultPortionGrams
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(isSelected ? Theme.nutrition : Color.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(candidate.name)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                    Text("\(candidate.category) · porzione tipica \(Formatters.grams(candidate.defaultPortionGrams))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(Formatters.percent(candidate.reliability))
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(isSelected ? Theme.nutrition : Color.secondary)
+                    Text("affidabilità \(candidate.reliabilityLabel.lowercased())")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .liquidGlassSurface(
+                cornerRadius: 22,
+                tint: isSelected ? Theme.nutrition : nil,
+                interactive: true,
+                fallback: isSelected ? Theme.nutrition.opacity(0.12) : Theme.card
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(isSelected ? Theme.nutrition.opacity(0.55) : Theme.separator, lineWidth: isSelected ? 1.4 : 0.8)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(candidate.name), affidabilità \(candidate.reliabilityLabel), \(Formatters.percent(candidate.reliability))")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private enum RecognitionError: LocalizedError {
-        case invalidImage, notRecognized
-        var errorDescription: String? {
-            switch self { case .invalidImage: "Immagine non valida."; case .notRecognized: "Non ho riconosciuto un alimento. Prova con una foto più ravvicinata e luminosa." }
+    private func portionEditor(_ candidate: FoodRecognitionCandidate) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Quantità stimata")
+                        .font(.headline)
+                    Text("Porzione tipica: \(Formatters.grams(candidate.defaultPortionGrams))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(Formatters.grams(grams))
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.nutrition)
+            }
+
+            HStack(spacing: 8) {
+                portionButton("Piccola", factor: 0.65, candidate: candidate)
+                portionButton("Tipica", factor: 1.0, candidate: candidate)
+                portionButton("Grande", factor: 1.45, candidate: candidate)
+            }
+
+            Slider(
+                value: $grams,
+                in: max(10, candidate.defaultPortionGrams * 0.25)...max(50, candidate.defaultPortionGrams * 2.5),
+                step: 5
+            )
+            .tint(Theme.nutrition)
+            .accessibilityLabel("Quantità in grammi")
+            .accessibilityValue(Formatters.grams(grams))
+
+            Stepper("Regola di 5 g", value: $grams, in: 5...2000, step: 5)
+                .font(.subheadline.weight(.semibold))
         }
+        .cardStyle(padding: 16, cornerRadius: 24)
     }
-}
 
-
-extension CGImagePropertyOrientation {
-    init(_ orientation: UIImage.Orientation) {
-        switch orientation {
-        case .up: self = .up
-        case .upMirrored: self = .upMirrored
-        case .down: self = .down
-        case .downMirrored: self = .downMirrored
-        case .left: self = .left
-        case .leftMirrored: self = .leftMirrored
-        case .right: self = .right
-        case .rightMirrored: self = .rightMirrored
-        @unknown default: self = .up
+    private func portionButton(_ title: String, factor: Double, candidate: FoodRecognitionCandidate) -> some View {
+        let value = (candidate.defaultPortionGrams * factor / 5).rounded() * 5
+        let isSelected = abs(grams - value) < 2.5
+        return Button(title) {
+            withAnimation(.snappy(duration: 0.2)) { grams = value }
         }
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle(isSelected ? Theme.nutritionDeep : Color.primary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 9)
+        .liquidGlassCapsule(tint: isSelected ? Theme.nutrition : .secondary, interactive: true)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func estimateCard(_ candidate: FoodRecognitionCandidate) -> some View {
+        let estimate = candidate.estimate(grams: grams)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Stima nutrizionale")
+                        .font(.headline)
+                    Text("Intervallo prudente: \(Formatters.kcal(estimate.calorieRange.lowerBound))–\(Formatters.kcal(estimate.calorieRange.upperBound))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(Formatters.kcal(estimate.calories))
+                    .font(.system(.title2, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.nutrition)
+            }
+            MacroSummaryStrip(totals: MacroTotals(
+                calories: estimate.calories,
+                protein: estimate.protein,
+                carbs: estimate.carbs,
+                fat: estimate.fat
+            ))
+        }
+        .cardStyle(padding: 16, cornerRadius: 24)
     }
 }

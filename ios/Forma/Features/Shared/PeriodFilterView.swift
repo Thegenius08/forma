@@ -16,10 +16,13 @@ struct PeriodFilterView: View {
                         } label: {
                             Text(period.title)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(filter.period == period ? Color.white : Color.primary)
+                                .foregroundStyle(Color.primary)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
-                                .background(filter.period == period ? Theme.brand : Theme.elevated, in: Capsule())
+                                .liquidGlassCapsule(
+                                    tint: filter.period == period ? Theme.brand : .secondary,
+                                    interactive: true
+                                )
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(filter.period == period ? .isSelected : [])
@@ -56,7 +59,7 @@ struct PeriodFilterView: View {
                         filter.anchor = Date()
                     }
                     .font(.footnote.weight(.bold))
-                    .buttonStyle(.bordered)
+                    .liquidGlassButton()
                     .controlSize(.small)
                     .tint(Theme.brand)
                 }

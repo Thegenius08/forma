@@ -79,7 +79,7 @@ struct ExerciseEditorView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Esercizio")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

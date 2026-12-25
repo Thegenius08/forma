@@ -41,7 +41,7 @@ struct PlanDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Scheda")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -398,7 +398,7 @@ struct ScheduleWorkoutSheet: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Programma allenamento")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

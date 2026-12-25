@@ -43,7 +43,7 @@ struct DashboardSettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Personalizza Home")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

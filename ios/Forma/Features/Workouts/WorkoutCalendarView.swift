@@ -50,7 +50,7 @@ struct WorkoutCalendarView: View {
             .padding(.top, 6)
             .padding(.bottom, 28)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

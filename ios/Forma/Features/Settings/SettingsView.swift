@@ -87,7 +87,7 @@ struct SettingsView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background(Theme.ambientBackground)
             .navigationTitle("Impostazioni")
         }
     }
@@ -181,7 +181,7 @@ struct AboutView: View {
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Informazioni")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -228,4 +228,61 @@ final class FormaCoreTests: XCTestCase {
         XCTAssertEqual(restoredPlan.exercises.count, 1)
         XCTAssertEqual(restoredPlan.sortedExercises.first?.targetReps, 8)
     }
+
+    // MARK: Riconoscimento alimenti
+
+    func testFoodRecognitionCatalogMatchesWebArchive() {
+        XCTAssertEqual(FoodRecognitionService.catalogCount, 125)
+        XCTAssertEqual(Set(FoodRecognitionService.catalog.map(\.id)).count, 125)
+        XCTAssertTrue(FoodRecognitionService.catalog.allSatisfy {
+            $0.defaultPortionGrams > 0 && $0.caloriesPer100g >= 0 && !$0.aliases.isEmpty
+        })
+    }
+
+    func testFoodRecognitionUsesSpecificAliasesAndWordBoundaries() {
+        let applePie = FoodRecognitionService.rank(observations: [
+            .init(identifier: "apple_pie", confidence: 0.72),
+            .init(identifier: "apple", confidence: 0.20)
+        ])
+        XCTAssertEqual(applePie.first?.id, "torta_mele")
+
+        let pineapple = FoodRecognitionService.rank(observations: [
+            .init(identifier: "pineapple", confidence: 0.66)
+        ])
+        XCTAssertEqual(pineapple.first?.id, "ananas")
+
+        let eggplant = FoodRecognitionService.rank(observations: [
+            .init(identifier: "eggplant", confidence: 0.61)
+        ])
+        XCTAssertEqual(eggplant.first?.id, "melanzana", "eggplant non deve essere scambiata per egg/uova")
+    }
+
+    func testFoodRecognitionAggregatesCropsAndRejectsGenericLabels() {
+        let ranked = FoodRecognitionService.rank(observations: [
+            .init(identifier: "spaghetti_carbonara", confidence: 0.34, cropWeight: 1.0),
+            .init(identifier: "carbonara", confidence: 0.28, cropWeight: 0.9),
+            .init(identifier: "pasta", confidence: 0.22, cropWeight: 0.78),
+            .init(identifier: "food", confidence: 0.95, cropWeight: 1.0)
+        ])
+        XCTAssertEqual(ranked.first?.id, "spaghetti_carbonara")
+        XCTAssertGreaterThan(ranked.first?.reliability ?? 0, 0.45)
+        XCTAssertTrue(FoodRecognitionService.rank(observations: [
+            .init(identifier: "food", confidence: 0.99),
+            .init(identifier: "dish", confidence: 0.90)
+        ]).isEmpty)
+    }
+
+    func testFoodRecognitionEstimateScalesPortionAndShowsUncertainty() throws {
+        let pizza = try XCTUnwrap(FoodRecognitionService.catalog.first { $0.id == "pizza_margherita" })
+        let estimate = pizza.estimate(grams: 320)
+        XCTAssertEqual(estimate.calories, 864, accuracy: 0.001)
+        XCTAssertEqual(estimate.protein, 35.2, accuracy: 0.001)
+        XCTAssertLessThan(estimate.calorieRange.lowerBound, estimate.calories)
+        XCTAssertGreaterThan(estimate.calorieRange.upperBound, estimate.calories)
+
+        let draft = pizza.makeDraft(grams: 160)
+        XCTAssertEqual(draft.quantity, 160)
+        XCTAssertEqual(draft.calories, 432)
+        XCTAssertTrue(draft.notes.contains("Stima da foto"))
+    }
 }
