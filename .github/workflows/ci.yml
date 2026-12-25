@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: FormaWeb (Python + JS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installa dipendenze di test
+        run: pip install "reportlab>=4.0"
+      - name: Compila i sorgenti Python
+        run: python -m compileall -q web/*.py web/tests
+      - name: Test Python
+        run: python -m unittest discover -s web/tests -v
+      - name: Controllo sintassi JavaScript (vendor esclusi)
+        run: |
+          for f in web/web/*.js; do node --check "$f"; done
+      - name: Valida i JSON di configurazione
+        run: |
+          python -m json.tool vercel.json > /dev/null
+          python -m json.tool web/vercel.json > /dev/null
+          python -m json.tool web/web/static-ping.json > /dev/null
+
+  ios:
+    name: Forma iOS (build + test)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mostra versione Xcode
+        run: xcodebuild -version
+      - name: Build e test su simulatore iPhone
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -E 'iPhone' | head -1 | grep -oE '[0-9A-Fa-f-]{36}')
+          echo "Simulatore: $UDID"
+          xcodebuild test \
+            -project ios/Forma.xcodeproj \
+            -scheme Forma \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            CODE_SIGNING_ALLOWED=NO
