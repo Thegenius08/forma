@@ -40,8 +40,8 @@ struct DateRangeFilter: Equatable, Sendable {
         case .year:
             return AppCalendar.yearInterval(containing: anchor)
         case .custom:
-            let first = AppCalendar.startOfDay(min(customStart, customEnd))
-            let last = AppCalendar.startOfDay(max(customStart, customEnd))
+            let first = AppCalendar.startOfDay(Swift.min(customStart, customEnd))
+            let last = AppCalendar.startOfDay(Swift.max(customStart, customEnd))
             return DateInterval(start: first, end: AppCalendar.addingDays(1, to: last))
         }
     }
@@ -77,7 +77,14 @@ enum BucketGranularity: String, Sendable {
     }
 }
 
-struct TimeBucket: Identifiable, Hashable, Sendable {
+/// Interfaccia comune a tutti i bucket temporali usati nelle analisi.
+protocol TimeBucketRepresentable {
+    var id: String { get }
+    var start: Date { get }
+    var end: Date { get }
+}
+
+struct TimeBucket: Identifiable, Hashable, Sendable, TimeBucketRepresentable {
     let id: String
     let start: Date
     let end: Date
@@ -87,7 +94,7 @@ struct TimeBucket: Identifiable, Hashable, Sendable {
 @MainActor
 enum AnalyticsBucketBuilder {
     static func granularity(for interval: DateInterval) -> BucketGranularity {
-        let days = max(1, Int((interval.duration / 86_400).rounded()))
+        let days = Swift.max(1, Int((interval.duration / 86_400).rounded()))
         if days <= 14 { return .day }
         if days <= 120 { return .week }
         return .month
@@ -102,8 +109,8 @@ enum AnalyticsBucketBuilder {
             var current = AppCalendar.startOfDay(interval.start)
             while current < interval.end {
                 let next = AppCalendar.addingDays(1, to: current)
-                let start = max(current, interval.start)
-                let end = min(next, interval.end)
+                let start = Swift.max(current, interval.start)
+                let end = Swift.min(next, interval.end)
                 if end > start {
                     result.append(
                         TimeBucket(
@@ -120,8 +127,8 @@ enum AnalyticsBucketBuilder {
             var weekStart = AppCalendar.weekInterval(containing: interval.start).start
             while weekStart < interval.end {
                 let next = AppCalendar.addingWeeks(1, to: weekStart)
-                let start = max(weekStart, interval.start)
-                let end = min(next, interval.end)
+                let start = Swift.max(weekStart, interval.start)
+                let end = Swift.min(next, interval.end)
                 if end > start {
                     result.append(
                         TimeBucket(
@@ -138,8 +145,8 @@ enum AnalyticsBucketBuilder {
             var monthStart = AppCalendar.startOfMonth(interval.start)
             while monthStart < interval.end {
                 let next = AppCalendar.addingMonths(1, to: monthStart)
-                let start = max(monthStart, interval.start)
-                let end = min(next, interval.end)
+                let start = Swift.max(monthStart, interval.start)
+                let end = Swift.min(next, interval.end)
                 if end > start {
                     result.append(
                         TimeBucket(
@@ -156,7 +163,9 @@ enum AnalyticsBucketBuilder {
         return result
     }
 
-    static func bucketID(for date: Date, in buckets: [TimeBucket]) -> String? {
+    /// Restituisce l'identificatore del bucket che contiene `date`.
+    /// Generico per funzionare con `TimeBucket`, `TrainingBucketStat` e `HealthBucketStat`.
+    static func bucketID<B: TimeBucketRepresentable>(for date: Date, in buckets: [B]) -> String? {
         if let match = buckets.first(where: { date >= $0.start && date < $0.end }) {
             return match.id
         }
@@ -166,7 +175,7 @@ enum AnalyticsBucketBuilder {
 
 // MARK: - Analisi allenamento
 
-struct TrainingBucketStat: Identifiable, Hashable, Sendable {
+struct TrainingBucketStat: Identifiable, Hashable, Sendable, TimeBucketRepresentable {
     let id: String
     let label: String
     let start: Date
@@ -203,7 +212,7 @@ struct TrainingAnalyticsSummary {
     }
 
     private var intervalDays: Double {
-        max(1, interval.duration / 86_400)
+        Swift.max(1, interval.duration / 86_400)
     }
 
     /// Media settimanale calcolata solo se il periodo copre almeno una settimana.
@@ -290,7 +299,7 @@ enum TrainingAnalytics {
 
 // MARK: - Analisi Apple Watch / Apple Salute
 
-struct HealthBucketStat: Identifiable, Hashable, Sendable {
+struct HealthBucketStat: Identifiable, Hashable, Sendable, TimeBucketRepresentable {
     let id: String
     let label: String
     let start: Date
@@ -354,7 +363,7 @@ enum HealthAnalytics {
         var weightTotal = 0.0
         for workout in heartRateWorkouts {
             guard let average = workout.averageHeartRate else { continue }
-            let weight = max(1, workout.durationSeconds)
+            let weight = Swift.max(1, workout.durationSeconds)
             weightedSum += average * weight
             weightTotal += weight
         }
@@ -564,12 +573,12 @@ enum ExerciseAnalytics {
 
                 var aggregate = sessionAggregates[key] ?? SessionAggregate()
                 for set in completedSets {
-                    let reps = max(0, set.reps)
-                    let weight = max(0, set.weight)
+                    let reps = Swift.max(0, set.reps)
+                    let weight = Swift.max(0, set.weight)
                     let volume = Double(reps) * weight
                     aggregate.sets += 1
                     aggregate.reps += reps
-                    aggregate.maxWeight = max(aggregate.maxWeight, weight)
+                    aggregate.maxWeight = Swift.max(aggregate.maxWeight, weight)
                     aggregate.volume += volume
                     sessionSets[key, default: []].append(
                         ExerciseSetRecord(

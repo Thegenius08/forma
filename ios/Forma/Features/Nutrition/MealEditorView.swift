@@ -1,5 +1,7 @@
 import Foundation
 import SwiftUI
+import UIKit
+import Vision
 
 struct MealEditorRequest: Identifiable {
     let id = UUID()
@@ -18,6 +20,8 @@ struct MealEditorView: View {
 
     @State private var draft: MealDraft
     @State private var foodRequest: FoodEditorRequest?
+    @State private var cameraPresented = false
+    @State private var cameraError: String?
     @State private var errorMessage: String?
     let navigationTitle: String
     let onSave: (MealDraft) throws -> Void
@@ -70,6 +74,13 @@ struct MealEditorView: View {
 
             Section {
                 Button {
+                    cameraPresented = true
+                } label: {
+                    Label("Riconosci alimento dalla fotocamera", systemImage: "camera.viewfinder")
+                        .font(.headline)
+                        .foregroundStyle(Theme.nutrition)
+                }
+                Button {
                     foodRequest = FoodEditorRequest(index: nil, draft: FoodDraft())
                 } label: {
                     Label("Aggiungi alimento", systemImage: "plus.circle.fill")
@@ -113,11 +124,27 @@ struct MealEditorView: View {
                 }
             }
         }
+        .sheet(isPresented: $cameraPresented) {
+            FoodCameraView { image in
+                cameraPresented = false
+                Task {
+                    do {
+                        let draft = try await FoodRecognitionService.recognize(image: image)
+                        foodRequest = FoodEditorRequest(index: nil, draft: draft)
+                    } catch {
+                        cameraError = error.localizedDescription
+                    }
+                }
+            }
+        }
         .alert("Controlla i dati", isPresented: errorAlertBinding) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
         }
+        .alert("Riconoscimento non riuscito", isPresented: Binding(get: { cameraError != nil }, set: { if !$0 { cameraError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(cameraError ?? "") }
     }
 
     private var errorAlertBinding: Binding<Bool> {
@@ -303,5 +330,99 @@ struct FoodEditorView: View {
         }
         onSave(cleaned)
         dismiss()
+    }
+}
+
+private struct FoodCameraView: UIViewControllerRepresentable {
+    let onImage: (UIImage) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onImage: onImage) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        picker.delegate = context.coordinator
+        picker.allowsEditing = false
+        return picker
+    }
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        let onImage: (UIImage) -> Void
+        init(onImage: @escaping (UIImage) -> Void) { self.onImage = onImage }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage { onImage(image) }
+        }
+    }
+}
+
+private enum FoodRecognitionService {
+    struct Candidate { let name: String; let calories: Double; let protein: Double; let carbs: Double; let fat: Double }
+
+    /// Sendable mirror of `VNClassificationObservation` so values can safely cross the continuation.
+    private struct Classification: Sendable {
+        let identifier: String
+        let confidence: Float
+    }
+
+    static func recognize(image: UIImage) async throws -> FoodDraft {
+        guard let cgImage = image.cgImage else { throw RecognitionError.invalidImage }
+        let observations = try await classify(cgImage: cgImage)
+        let labels = observations
+            .filter { $0.confidence >= 0.08 }
+            .map { $0.identifier.lowercased() }
+        guard let candidate = labels.compactMap(match).first else { throw RecognitionError.notRecognized }
+        var draft = FoodDraft()
+        draft.name = candidate.name
+        draft.quantity = 100
+        draft.unit = "g"
+        draft.calories = candidate.calories
+        draft.protein = candidate.protein
+        draft.carbs = candidate.carbs
+        draft.fat = candidate.fat
+        draft.notes = "Riconosciuto dalla fotocamera: verifica quantità e valori."
+        return draft
+    }
+
+    /// Runs `VNClassifyImageRequest` on a background queue and bridges it to async/await.
+    /// The continuation type is spelled out explicitly, and it is resumed exactly once
+    /// from a single `do/catch` because `perform(_:)` is synchronous and fills in `results`.
+    private static func classify(cgImage: CGImage) async throws -> [Classification] {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[Classification], Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNClassifyImageRequest()
+                do {
+                    try VNImageRequestHandler(cgImage: cgImage, orientation: .up).perform([request])
+                    // `VNClassifyImageRequest.results` is already `[VNClassificationObservation]?`;
+                    // no downcast is needed.
+                    let results = (request.results ?? []).map {
+                        Classification(identifier: $0.identifier, confidence: $0.confidence)
+                    }
+                    continuation.resume(returning: results)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private static func match(_ label: String) -> Candidate? {
+        let catalog: [(Candidate, [String])] = [
+            (Candidate(name: "Mela", calories: 52, protein: 0.3, carbs: 14, fat: 0.2), ["apple", "granny smith"]),
+            (Candidate(name: "Banana", calories: 89, protein: 1.1, carbs: 23, fat: 0.3), ["banana"]),
+            (Candidate(name: "Pizza", calories: 266, protein: 11, carbs: 33, fat: 10), ["pizza"]),
+            (Candidate(name: "Hamburger", calories: 295, protein: 17, carbs: 24, fat: 14), ["hamburger", "cheeseburger"]),
+            (Candidate(name: "Insalata", calories: 20, protein: 1.4, carbs: 3.5, fat: 0.2), ["salad", "lettuce"]),
+            (Candidate(name: "Uovo", calories: 143, protein: 12.6, carbs: 1.1, fat: 9.5), ["egg"]),
+            (Candidate(name: "Pane", calories: 265, protein: 9, carbs: 49, fat: 3.2), ["bread", "bagel", "baguette"]),
+            (Candidate(name: "Pasta", calories: 157, protein: 5.8, carbs: 31, fat: 0.9), ["pasta", "spaghetti"])
+        ]
+        return catalog.first { _, keys in keys.contains { label.contains($0) } }.map(\.0)
+    }
+
+    private enum RecognitionError: LocalizedError {
+        case invalidImage, notRecognized
+        var errorDescription: String? {
+            switch self { case .invalidImage: "Immagine non valida."; case .notRecognized: "Non ho riconosciuto un alimento. Prova con una foto più ravvicinata e luminosa." }
+        }
     }
 }

@@ -42,14 +42,21 @@ struct MacroTotals: Equatable, Hashable, Sendable {
     }
 }
 
+/// Restituisce `value` se positivo, altrimenti zero. Evita `max(...)` per non
+/// incorrere in problemi di inferenza del parametro generico `T`.
+@inline(__always)
+private func nonNegative(_ value: Double) -> Double {
+    value > 0 ? value : 0
+}
+
 extension Collection where Element: MacroNutrientProviding {
     var macroTotals: MacroTotals {
         reduce(.zero) { partial, item in
             partial + MacroTotals(
-                calories: max(0, item.calories),
-                protein: max(0, item.protein),
-                carbs: max(0, item.carbs),
-                fat: max(0, item.fat)
+                calories: nonNegative(item.calories),
+                protein: nonNegative(item.protein),
+                carbs: nonNegative(item.carbs),
+                fat: nonNegative(item.fat)
             )
         }
     }
@@ -584,10 +591,10 @@ struct FoodDraft: Identifiable, Equatable, Sendable {
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             quantity: quantity,
             unit: unit.trimmingCharacters(in: .whitespacesAndNewlines),
-            calories: max(0, calories),
-            protein: max(0, protein),
-            carbs: max(0, carbs),
-            fat: max(0, fat),
+            calories: nonNegative(calories),
+            protein: nonNegative(protein),
+            carbs: nonNegative(carbs),
+            fat: nonNegative(fat),
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             orderIndex: orderIndex
         )
@@ -599,10 +606,10 @@ struct FoodDraft: Identifiable, Equatable, Sendable {
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             quantity: quantity,
             unit: unit.trimmingCharacters(in: .whitespacesAndNewlines),
-            calories: max(0, calories),
-            protein: max(0, protein),
-            carbs: max(0, carbs),
-            fat: max(0, fat),
+            calories: nonNegative(calories),
+            protein: nonNegative(protein),
+            carbs: nonNegative(carbs),
+            fat: nonNegative(fat),
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             orderIndex: orderIndex
         )
@@ -614,10 +621,10 @@ struct FoodDraft: Identifiable, Equatable, Sendable {
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             quantity: quantity,
             unit: unit.trimmingCharacters(in: .whitespacesAndNewlines),
-            calories: max(0, calories),
-            protein: max(0, protein),
-            carbs: max(0, carbs),
-            fat: max(0, fat),
+            calories: nonNegative(calories),
+            protein: nonNegative(protein),
+            carbs: nonNegative(carbs),
+            fat: nonNegative(fat),
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             orderIndex: orderIndex
         )
