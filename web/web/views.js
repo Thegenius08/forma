@@ -95,7 +95,7 @@ function renderSidebar() {
     </nav>
     <div class="side-foot">
       <button type="button" class="theme-btn" data-act="cycleTheme" title="Cambia tema">${icon(themeIcon(), 16)}<span>${themeLabel()}</span></button>
-      <div class="side-note">${icon('lock', 14)}<span>Dati salvati solo su questo PC. Nessun account, nessun cloud.</span></div>
+      <div class="side-note">${icon('lock', 14)}<span>${isStaticWeb() ? 'Dati salvati solo in questo browser. Nessun account, nessun cloud.' : 'Dati salvati solo su questo PC. Nessun account, nessun cloud.'}</span></div>
     </div>
   </aside>`;
 }
@@ -367,7 +367,10 @@ function renderDashHealth() {
       </div>${icon('chevron-right', 16, 'chev')}
     </div>`;
   } else {
-    body = `<p class="small muted" style="line-height:1.5">Su Windows la sincronizzazione HealthKit non è disponibile: FormaWeb non si collega ad Apple Salute né all'app Fitness. Puoi importare un backup JSON creato dall'app iOS per consultare gli allenamenti Apple Watch importati.</p>`;
+    const healthIntro = isStaticWeb()
+      ? 'La lettura diretta da Apple Salute (HealthKit) non è disponibile in questa versione web: FormaWeb non si collega ad Apple Salute né all\'app Fitness.'
+      : 'Su Windows la sincronizzazione HealthKit non è disponibile: FormaWeb non si collega ad Apple Salute né all\'app Fitness.';
+    body = `<p class="small muted" style="line-height:1.5">${healthIntro} Puoi importare un backup JSON creato dall'app iOS per consultare gli allenamenti Apple Watch importati.</p>`;
   }
   const buttons = latest
     ? `<button type="button" class="btn ghost block" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button>`

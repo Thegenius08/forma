@@ -23,10 +23,12 @@ Nessun account, nessun cloud, nessuna API a pagamento: i dati restano sul dispos
 │   ├── analytics.py          Analisi per export
 │   ├── exports.py            JSON/CSV + import backup
 │   ├── pdf_export.py         Report PDF (ReportLab)
-│   ├── web/                  SPA vanilla JS/CSS (nessuna dipendenza o CDN)
+│   ├── web/                  SPA vanilla JS/CSS + jsPDF locale (nessun CDN)
 │   ├── formaweb.ico
+│   ├── vercel.json           Deploy statico su Vercel con Root Directory = web/
 │   ├── requirements.txt      Solo per esecuzione da sorgente / build
 │   └── README.md             Avvio, build exe, funzionalità, limiti
+├── vercel.json               Deploy statico su Vercel dalla radice del repository
 ├── .gitignore
 └── README.md
 ```
@@ -50,6 +52,17 @@ Aprire `ios/Forma.xcodeproj` con Xcode 16 o successivo, impostare il proprio Tea
 
 Scaricare `FormaWeb.exe` dalla sezione **Releases** di questo repository (oppure eseguire dal sorgente con `python web/server.py`). Doppio clic sull'eseguibile: si apre il browser su `http://127.0.0.1:8765/`. I dati sono salvati in `%APPDATA%\FormaWeb\forma_web.db`. Per chiudere il server: **Impostazioni → Informazioni e note → Chiudi FormaWeb**. Dettagli e istruzioni di build in [`web/README.md`](web/README.md).
 
+### Deploy su Vercel (web app online)
+
+Il repository include `vercel.json` (nella radice e in `web/`): importando il repository su Vercel con Root Directory uguale alla radice oppure a `web/` (Framework Preset = Other) viene pubblicata una versione **statica** dell'app, senza backend Python e senza database SQLite. In questa modalità:
+
+- le API (`/api/bootstrap`, `/api/action`, `/api/import`, `/api/export`) sono gestite direttamente nel browser da `web/web/api-local.js`;
+- i dati sono salvati in **IndexedDB nel browser** del dispositivo e non vengono inviati a Vercel né a terzi;
+- PDF, CSV/ZIP e backup JSON vengono generati nel browser (jsPDF incluso in `web/web/vendor/`);
+- l'app mostra «Archivio locale del browser» e non presenta il pulsante di chiusura del server.
+
+Limiti della versione online: i dati non sono sincronizzati tra dispositivi o browser e vengono eliminati svuotando i dati del sito; esporta periodicamente un backup JSON. L'eseguibile `FormaWeb.exe` per Windows resta la versione con backend Python/SQLite locale. Dettagli in [`web/README.md`](web/README.md).
+
 ## Compatibilità dei backup JSON
 
 Il backup JSON (schema versione 1) usa gli stessi nomi di campo in entrambi i client: può essere esportato dall'app iOS e importato in FormaWeb, e viceversa. L'importazione sostituisce tutti i dati del client dopo conferma. Il backup include schede, sessioni, eventi, piani e giornate alimentari, dati Apple Salute importati con campioni di frequenza cardiaca e obiettivi; non include le preferenze della Home.
@@ -64,6 +77,7 @@ Il backup JSON (schema versione 1) usa gli stessi nomi di campo in entrambi i cl
 
 ## Stato di verifica
 
-- **Web app**: testata end-to-end in ambiente Windows con Chrome headless (creazione scheda, programmazione, sessione attiva, timer recupero, piano alimentare, consumo, export PDF/CSV/JSON, import backup, obiettivi, preferenze Home, tema, layout mobile); backend, round-trip JSON e PDF verificati; eseguibile PyInstaller testato.
+- **Web app (locale)**: testata end-to-end in ambiente Windows con Chrome headless (creazione scheda, programmazione, sessione attiva, timer recupero, piano alimentare, consumo, export PDF/CSV/JSON, import backup, obiettivi, preferenze Home, tema, layout mobile); backend, round-trip JSON e PDF verificati; eseguibile PyInstaller testato.
+- **Web app (Vercel / statica)**: testata con Chrome headless contro un server statico che simula Vercel (`/api/ping` statico, nessun backend): CRUD, sessione, alimentazione, export PDF/CSV/JSON nel browser, import di backup iOS con Apple Watch, persistenza IndexedDB dopo reload, rimozione dati, PDF verificati visivamente; nessun errore console.
 - **App iOS**: progetto e file verificati staticamente (parsing sintattico Swift, struttura `project.pbxproj`, scheme, asset); non compilata né eseguita in questo ambiente Windows privo di Xcode. La compilazione e i test XCTest vanno eseguiti in Xcode su macOS.
 - L'eseguibile Windows non è firmato digitalmente: possibili avvisi SmartScreen al primo avvio.

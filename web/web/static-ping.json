@@ -1,0 +1,6 @@
+{
+  "app": "FormaWebStatic",
+  "mode": "browser",
+  "version": 1,
+  "note": "Hosting statico: FormaWeb usa il backend locale nel browser (IndexedDB)."
+}

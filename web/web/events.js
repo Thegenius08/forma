@@ -506,17 +506,28 @@ document.addEventListener('click', async (e) => {
           } catch (err) { toast(err.message || 'Operazione non riuscita.', 'error'); }
         },
       }); break;
-      case 'shutdownApp': confirmModal({
-        title: 'Chiudere FormaWeb?', message: 'Il server locale verrà arrestato. Tutti i dati sono già salvati sul PC. Per riaprire l\'app fai doppio clic su FormaWeb.exe.', confirmLabel: 'Chiudi FormaWeb',
-        onConfirm: async () => {
-          try {
-            await fetch('/api/shutdown', { method: 'POST' });
-            state.ui.modals = [];
-            renderModals();
-            document.getElementById('app').innerHTML = '<div class="boot"><div class="boot-logo">F</div><p>FormaWeb è stato chiuso. Puoi chiudere questa scheda.</p></div>';
-          } catch (err) { toast('Impossibile chiudere FormaWeb. Chiudi il processo dall\'Utilità di sistema.', 'error'); }
-        },
-      }); break;
+      case 'shutdownApp': {
+        const staticMode = await window.FormaWebMode.isStatic();
+        if (staticMode) {
+          confirmModal({
+            title: 'FormaWeb nel browser', message: 'In questa versione non c\'è un server locale da chiudere: i dati sono salvati solo in questo browser. Puoi semplicemente chiudere la scheda. Per conservarne una copia, esporta un backup JSON.', confirmLabel: 'Ho capito',
+            onConfirm: async () => {},
+          });
+          break;
+        }
+        confirmModal({
+          title: 'Chiudere FormaWeb?', message: 'Il server locale verrà arrestato. Tutti i dati sono già salvati sul PC. Per riaprire l\'app fai doppio clic su FormaWeb.exe.', confirmLabel: 'Chiudi FormaWeb',
+          onConfirm: async () => {
+            try {
+              await fetch('/api/shutdown', { method: 'POST' });
+              state.ui.modals = [];
+              renderModals();
+              document.getElementById('app').innerHTML = '<div class="boot"><div class="boot-logo">F</div><p>FormaWeb è stato chiuso. Puoi chiudere questa scheda.</p></div>';
+            } catch (err) { toast('Impossibile chiudere FormaWeb. Chiudi il processo dall\'Utilità di sistema.', 'error'); }
+          },
+        });
+        break;
+      }
       case 'toggleDash': {
         const prefs = dashboardPrefs();
         const key = el.dataset.key;

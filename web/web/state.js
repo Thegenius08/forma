@@ -44,6 +44,7 @@ function createDefaultUI() {
 // MARK: Accesso ai dati
 
 function D() { return state.data; }
+function isStaticWeb() { return D()?.meta?.platform === 'static-web'; }
 function settings() { return D()?.settings || { dailyCalorieGoal: 0, dailyProteinGoal: 0, dailyCarbGoal: 0, dailyFatGoal: 0, dashboard: {} }; }
 function dashboardPrefs() { return { showNutrition: true, showHealth: true, showUpcoming: true, showProgress: true, ...(settings().dashboard || {}) }; }
 function findPlan(id) { return (D()?.workoutPlans || []).find(p => p.id === id) || null; }

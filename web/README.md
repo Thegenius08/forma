@@ -4,7 +4,7 @@ FormaWeb è la versione web locale di **Forma**, l'app iOS per allenamento, alim
 
 ## Avvio rapido
 
-1. Scarica **`FormaWeb.exe`** dalla sezione Releases del repository (oppure compilalo dal sorgente) e fai doppio clic.
+1. Fai doppio clic su **`FormaWeb.exe`** (scaricato dalla sezione Releases del repository oppure già presente nella cartella del progetto).
 2. Si apre il browser predefinito sull'indirizzo locale `http://127.0.0.1:8765/` (se la porta è occupata viene usata la prima porta libera).
 3. Usa l'app dal browser. Se avvii di nuovo `FormaWeb.exe` mentre è già in esecuzione, viene riaperta la stessa app.
 4. Per chiudere il server locale: **Impostazioni → Informazioni e note → Chiudi FormaWeb**, oppure chiudi il processo `FormaWeb.exe` dall'Utilità di sistema. La sola chiusura della scheda del browser non arresta il server.
@@ -12,6 +12,16 @@ FormaWeb è la versione web locale di **Forma**, l'app iOS per allenamento, alim
 Requisiti: Windows 10/11 a 64 bit e un browser moderno (Chrome, Edge, Firefox). L'eseguibile è autonomo: non richiede Python, Node o librerie esterne.
 
 > L'eseguibile non è firmato digitalmente: al primo avvio Windows SmartScreen può mostrare un avviso. È possibile scegliere "Ulteriori informazioni" → "Esegui comunque" oppure firmare l'eseguibile con un certificato di code signing.
+
+## Deploy su Vercel (versione statica nel browser)
+
+Il repository GitHub include `vercel.json` sia nella radice sia in `web/`: su Vercel (Root Directory = radice del repository oppure `web`, Framework = Other) viene pubblicato il contenuto di `web/web/` come sito statico. Il backend Python/SQLite non viene eseguito.
+
+- Le chiamate `/api/*` vengono intercettate da `api-local.js` e servite nel browser; i dati sono salvati in **IndexedDB** (fallback `localStorage`) e restano sul dispositivo.
+- Export PDF, CSV/ZIP e backup JSON sono generati nel browser; il PDF usa jsPDF (`vendor/jspdf.umd.min.js`, licenza MIT inclusa).
+- `/api/ping` è mappato su `static-ping.json` per distinguere la modalità statica da quella locale senza errori di rete.
+- In Impostazioni l'app indica «Archivio locale del browser» e non mostra «Chiudi FormaWeb».
+- Limiti: nessuna sincronizzazione tra dispositivi, dati cancellabili svuotando i dati del sito; esportare backup JSON con regolarità. HealthKit resta non disponibile direttamente: gli allenamenti Apple Watch arrivano da backup JSON dell'app iOS.
 
 ## Dove sono salvati i dati
 
@@ -91,6 +101,11 @@ FormaWeb/
     views.js              viste Oggi e Allenamento
     views-more.js         viste Alimentazione, Progressi, Impostazioni, Export
     events.js             delega eventi, azioni, avvio
+    api-local.js          backend nel browser per la versione statica (Vercel): API, IndexedDB, export CSV/JSON
+    api-local-pdf.js      generazione PDF nel browser con jsPDF (versione statica)
+    static-ping.json      risposta statica per /api/ping su Vercel
+    vendor/               jsPDF UMD minificato e licenza MIT
+  vercel.json             configurazione Vercel con Root Directory = web/
   requirements.txt        dipendenze solo per esecuzione da sorgente/build
   formaweb.ico            icona eseguibile
 ```
@@ -107,8 +122,9 @@ FormaWeb/
 
 Requisiti: Python 3.11+ (testato con Python 3.15 su Windows).
 
+Dalla cartella `web/` del repository (quella che contiene `server.py`) oppure dalla cartella del progetto locale:
+
 ```powershell
-cd web
 python -m pip install -r requirements.txt
 python server.py
 ```
@@ -125,7 +141,7 @@ Variabili d'ambiente utili:
 python -m PyInstaller --noconfirm --clean --onefile --windowed --name FormaWeb --icon formaweb.ico --add-data "web;web" server.py
 ```
 
-L'eseguibile viene creato in `dist\FormaWeb.exe` ed è pronto per la distribuzione (artifact non versionato).
+L'eseguibile viene creato in `dist\FormaWeb.exe` ed è pronto per la distribuzione (artifact non versionato). Per aggiornare la copia locale, copialo nella cartella principale del progetto.
 
 ## Verifiche eseguite
 
@@ -136,6 +152,7 @@ Ambiente di sviluppo: Windows, Python 3.15, ReportLab 5.2, PyInstaller 6.22, Chr
 - Test UI responsive: screenshot desktop e mobile (390×844), tema chiaro/scuro, calendario mensile/settimanale/giornaliero, giornata alimentare, dettaglio esercizio, dati Apple Watch importati da backup.
 - Test eseguibile: avvio di `FormaWeb.exe` pacchettizzato, endpoint `/api/ping`, `/api/bootstrap`, file statici, export PDF/JSON inline; verifica apertura automatica del browser tramite `webbrowser.open`.
 - PDF verificato visivamente tramite rasterizzazione (copertina, tabelle, grafici).
+- Test versione statica (Vercel simulata): server statico senza backend Python con `/api/ping` su file; rilevamento modalità browser, CRUD completo, sessione, alimentazione, export PDF/CSV/JSON nel browser, import backup iOS con 4 allenamenti Apple Watch, persistenza IndexedDB dopo reload, rimozione dati Apple Salute e di tutti i dati; PDF Apple Watch, statistiche e completo verificati visivamente; nessun errore console.
 
 ## Limiti intenzionali
 

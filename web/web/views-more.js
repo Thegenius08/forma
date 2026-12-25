@@ -424,7 +424,7 @@ function renderNutritionProgress() {
 function renderHealthProgress() {
   const workouts = D()?.healthWorkouts || [];
   if (!workouts.length) {
-    return `<div class="card">${emptyHTML('heart', 'Nessun dato da Apple Salute', 'Su Windows la sincronizzazione HealthKit non è disponibile. Puoi importare un backup JSON creato dall\'app iOS per consultare gli allenamenti Apple Watch e i loro parametri.', `<div class="row wrap" style="justify-content:center"><button type="button" class="btn health" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button></div>`)}</div>`;
+    return `<div class="card">${emptyHTML('heart', 'Nessun dato da Apple Salute', `${isStaticWeb() ? 'In questa versione web la lettura diretta da Apple Salute (HealthKit) non è disponibile.' : 'Su Windows la sincronizzazione HealthKit non è disponibile.'} Puoi importare un backup JSON creato dall'app iOS per consultare gli allenamenti Apple Watch e i loro parametri.`, `<div class="row wrap" style="justify-content:center"><button type="button" class="btn health" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button></div>`)}</div>`;
   }
   const range = resolveRange(state.ui.progressFilter);
   const summary = healthSummary(workouts, range);
@@ -438,7 +438,7 @@ function renderHealthProgress() {
     { iconName: 'heart', value: summary.maxHeartRate !== null ? fmtHR(summary.maxHeartRate) : 'Non disponibile', title: 'Frequenza cardiaca massima', sub: summary.maxHeartRate !== null ? 'Valore più alto tra gli allenamenti con dato' : 'Nessun dato disponibile nel periodo', tone: 'red' },
   ];
   let html = tileGrid(tiles);
-  html += `<p class="hint" style="margin:-4px 0 12px 2px">Dati importati da un backup dell'app iOS. Su Windows la lettura diretta da Apple Salute non è disponibile e i dati mancanti non vengono stimati.</p>`;
+  html += `<p class="hint" style="margin:-4px 0 12px 2px">Dati importati da un backup dell'app iOS. ${isStaticWeb() ? 'In questa versione web' : 'Su Windows'} la lettura diretta da Apple Salute non è disponibile e i dati mancanti non vengono stimati.</p>`;
 
   // Frequenza
   const freqKey = 'health-freq';
@@ -610,7 +610,7 @@ function renderHealthWorkoutDetail(uuid) {
       <div class="kv-row mono"><div class="kv-icon">${icon('list', 13)}</div><div><small>Identificativo HealthKit</small><strong>${esc(w.healthKitUUID)}</strong></div></div>
       <div class="kv-row"><div class="kv-icon">${icon('clock', 13)}</div><div><small>Importato il</small><strong>${esc(dateTimeISO(w.importedAt))}</strong></div></div>
     </div>
-    <div class="info-box red">${icon('lock', 17)}<span>Dati importati da un backup dell'app iOS e salvati solo su questo PC. Su Windows FormaWeb non si collega ad Apple Salute. I valori non disponibili non vengono stimati né completati automaticamente.</span></div>
+    <div class="info-box red">${icon('lock', 17)}<span>Dati importati da un backup dell'app iOS e salvati solo ${isStaticWeb() ? 'in questo browser' : 'su questo PC'}. ${isStaticWeb() ? 'In questa versione web' : 'Su Windows'} FormaWeb non si collega ad Apple Salute. I valori non disponibili non vengono stimati né completati automaticamente.</span></div>
   </div>`;
   return html;
 }
@@ -618,16 +618,17 @@ function renderHealthWorkoutDetail(uuid) {
 // MARK: Impostazioni
 
 function renderSettings() {
+  const staticMode = isStaticWeb();
   const st = settings();
   const prefs = dashboardPrefs();
   const nHealth = (D()?.healthWorkouts || []).length;
   const toggle = (key, title, sub) => `<div class="toggle-row"><div><strong>${title}</strong><small>${sub}</small></div><button type="button" class="switch ${prefs[key] ? 'on' : ''}" role="switch" aria-checked="${prefs[key] ? 'true' : 'false'}" aria-label="${esc(title)}" data-act="toggleDash" data-key="${key}"></button></div>`;
-  return `<div class="page-head"><div><h1>Impostazioni</h1><p class="lead">Obiettivi, Home, dati e backup. Tutto resta su questo PC.</p></div></div>
+  return `<div class="page-head"><div><h1>Impostazioni</h1><p class="lead">Obiettivi, Home, dati e backup. ${staticMode ? 'Tutto resta su questo dispositivo.' : 'Tutto resta su questo PC.'}</p></div></div>
   <div class="grid two">
     <div class="stack">
       <section class="card stack">
         <div class="row top"><div class="icon-tile red">${icon('heart', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Apple Salute e Apple Watch</h2><div class="small muted" style="margin-top:2px">${nHealth ? `${nHealth} ${nHealth === 1 ? 'allenamento importato' : 'allenamenti importati'} da backup` : 'Non collegato'}</div></div></div>
-        <p class="small muted" style="line-height:1.55">Su Windows la lettura diretta da Apple Salute (HealthKit) non è disponibile e FormaWeb non si collega all'app Fitness. Se hai esportato un backup JSON dall'app iOS Forma, puoi importarlo qui per consultare anche gli allenamenti Apple Watch e i loro parametri. La sincronizzazione HealthKit resta esclusiva dell'app iOS su iPhone.</p>
+        <p class="small muted" style="line-height:1.55">${staticMode ? 'In questa versione web la lettura diretta da Apple Salute (HealthKit) non è disponibile' : 'Su Windows la lettura diretta da Apple Salute (HealthKit) non è disponibile'} e FormaWeb non si collega all'app Fitness. Se hai esportato un backup JSON dall'app iOS Forma, puoi importarlo qui per consultare anche gli allenamenti Apple Watch e i loro parametri. La sincronizzazione HealthKit resta esclusiva dell'app iOS su iPhone.</p>
         <div class="row wrap"><button type="button" class="btn health" data-act="openExport">${icon('upload', 16)} Importa backup JSON</button>${nHealth ? `<button type="button" class="btn soft-red" data-act="gotoHealthProgress">${icon('watch', 16)} Vedi dati Apple Watch</button>` : ''}</div>
       </section>
 
@@ -663,9 +664,9 @@ function renderSettings() {
       </section>
 
       <section class="card stack">
-        <div class="row top"><div class="icon-tile gray">${icon('lock', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Dati e privacy</h2><div class="small muted" style="margin-top:2px">Archivio locale SQLite</div></div></div>
+        <div class="row top"><div class="icon-tile gray">${icon('lock', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Dati e privacy</h2><div class="small muted" style="margin-top:2px">${staticMode ? 'Archivio locale del browser' : 'Archivio locale SQLite'}</div></div></div>
         <div class="kv"><div class="kv-row"><div class="kv-icon">${icon('lock', 13)}</div><div><small>Percorso archivio</small><strong style="font-family:ui-monospace,Consolas,monospace;font-size:11px">${esc(D()?.meta?.storagePath || '')}</strong></div></div></div>
-        <p class="small muted" style="line-height:1.55">Nessun account, nessun server esterno, nessuna telemetria. I dati vengono salvati esclusivamente in un database SQLite su questo computer. I file esportati vengono scaricati nella cartella Download del browser.</p>
+        <p class="small muted" style="line-height:1.55">Nessun account, nessun server esterno, nessuna telemetria. ${staticMode ? 'I dati vengono salvati esclusivamente in IndexedDB nel tuo browser, su questo dispositivo, e non vengono inviati al servizio di hosting.' : 'I dati vengono salvati esclusivamente in un database SQLite su questo computer.'} I file esportati vengono scaricati nella cartella Download del browser.</p>
         ${nHealth ? `<button type="button" class="btn soft-red block" data-act="deleteHealth">${icon('heart', 16)} Rimuovi dati Apple Salute importati</button>` : ''}
         <div class="divider"></div>
         <button type="button" class="btn danger block" data-act="deleteAllData">${icon('trash', 16)} Elimina tutti i dati dell'app</button>
@@ -673,10 +674,10 @@ function renderSettings() {
       </section>
 
       <section class="card stack">
-        <div class="row top"><div class="icon-tile blue">${icon('info', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Informazioni e note</h2><div class="small muted" style="margin-top:2px">FormaWeb ${esc(D()?.meta?.version || '1.0.0')} · Web app locale per Windows</div></div></div>
-        <div class="info-box blue">${icon('info', 17)}<span>FormaWeb è la versione web locale dell'app iOS Forma: si apre nel browser tramite un eseguibile Windows e salva i dati solo sul PC. Non fornisce prescrizioni mediche o nutrizionali e non stima valori mancanti.</span></div>
+        <div class="row top"><div class="icon-tile blue">${icon('info', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Informazioni e note</h2><div class="small muted" style="margin-top:2px">FormaWeb ${esc(D()?.meta?.version || '1.0.0')} · ${staticMode ? 'Web app nel browser' : 'Web app locale per Windows'}</div></div></div>
+        <div class="info-box blue">${icon('info', 17)}<span>${staticMode ? 'FormaWeb è la versione web dell\'app iOS Forma: i dati restano nel browser del dispositivo e non vengono inviati a server esterni.' : 'FormaWeb è la versione web locale dell\'app iOS Forma: si apre nel browser tramite un eseguibile Windows e salva i dati solo sul PC.'} Non fornisce prescrizioni mediche o nutrizionali e non stima valori mancanti.</span></div>
         <p class="hint">I valori nutrizionali sono quelli inseriti manualmente. Le statistiche descrivono i dati registrati e non implicano rapporti di causa-effetto tra alimentazione e prestazioni. In caso di dubbi su salute, alimentazione o allenamento rivolgiti a un professionista qualificato.</p>
-        <button type="button" class="btn ghost sm" style="align-self:flex-start" data-act="shutdownApp">${icon('x', 14)} Chiudi FormaWeb</button>
+        ${staticMode ? '' : `<button type="button" class="btn ghost sm" style="align-self:flex-start" data-act="shutdownApp">${icon('x', 14)} Chiudi FormaWeb</button>`}
       </section>
     </div>
   </div>`;
@@ -709,7 +710,7 @@ function renderExport() {
         <h2 style="font-size:16px;font-weight:800">Importa backup JSON</h2>
         <p class="small muted" style="line-height:1.55">Puoi reimportare un backup creato da FormaWeb o dall'app iOS Forma. L'importazione sostituisce tutti i dati attuali dell'app (schede, calendario, storico, piani alimentari, giornate, dati Apple Salute importati e obiettivi). L'operazione non è reversibile: esporta prima un backup se necessario.</p>
         <label class="btn soft-blue block" style="cursor:pointer">${icon('upload', 16)} Scegli file JSON…<input type="file" id="import-file" accept=".json,application/json" data-change="importFile" hidden></label>
-        <p class="hint">Il file viene letto solo in locale dal browser e inviato all'app in esecuzione su 127.0.0.1. Nessun upload su Internet.</p>
+        <p class="hint">${isStaticWeb() ? 'Il file viene letto ed elaborato solo nel browser. Nessun upload su Internet.' : 'Il file viene letto solo in locale dal browser e inviato all\'app in esecuzione su 127.0.0.1. Nessun upload su Internet.'}</p>
       </section>
     </div>
     <div class="stack">
