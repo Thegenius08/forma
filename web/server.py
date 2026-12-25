@@ -106,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         if path == "/api/ping":
-            self._send_json(200, {"ok": True, "app": APP_NAME, "version": "1.2.1"})
+            self._send_json(200, {"ok": True, "app": APP_NAME, "version": "1.3.0"})
             return
         if path == "/api/bootstrap":
             conn = None

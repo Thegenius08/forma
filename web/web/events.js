@@ -87,13 +87,16 @@ async function startFoodCamera(modal) {
   }
 }
 
-function openFoodPhotoModal(dayKey, date) {
+function openFoodPhotoModal(dayKey, date, targetMeal) {
   releaseFoodCameraStream();
+  const target = targetMeal && targetMeal.type === 'mealEdit' && targetMeal.draft ? targetMeal : null;
+  const draftMealName = target ? (String(target.draft.name || '').trim() || defaultFoodMealName()) : null;
   const modal = {
-    type: 'foodPhoto', dayKey: dayKey || todayStr(), date: date || dayKey || todayStr(),
+    type: 'foodPhoto', dayKey: dayKey || (target && target.dayKey) || todayStr(), date: date || (target && target.date) || dayKey || todayStr(),
     step: 'camera', cameraReady: false, cameraError: '', loadingPhase: 'loading',
     photo: null, results: null, selectedIndex: 0, manualId: '', quantity: 100,
-    mealName: defaultFoodMealName(), busy: false, error: '', _closed: false,
+    mealName: draftMealName || defaultFoodMealName(), addToDraft: !!target, targetMeal: target, draftMealName, override: null,
+    busy: false, error: '', _closed: false,
   };
   modal.onClose = () => { modal._closed = true; releaseFoodCameraStream(); };
   openModal(modal);
@@ -149,6 +152,7 @@ async function analyzeFoodPhoto(modal) {
   modal.error = '';
   modal.results = null;
   modal.manualId = '';
+  modal.override = null;
   modal.busy = false;
   renderModals();
   try {
@@ -165,6 +169,8 @@ async function analyzeFoodPhoto(modal) {
     if (!results || !results.length) throw new Error('Nessun alimento riconosciuto. Prova con un\'altra foto.');
     modal.results = results;
     modal.selectedIndex = 0;
+    modal.manualId = '';
+    modal.override = null;
     modal.quantity = Math.max(1, Math.round(results[0].portion || 100));
     modal.mealName = modal.mealName || defaultFoodMealName();
     modal.step = 'result';
@@ -751,9 +757,16 @@ document.addEventListener('click', async (e) => {
         }
         break;
       }
-      case 'openFoodCamera':
-        openFoodPhotoModal(el.dataset.dayKey || todayStr(), el.dataset.date || el.dataset.dayKey || todayStr());
+      case 'openFoodCamera': {
+        const parent = topModal();
+        const targetMeal = parent && parent.type === 'mealEdit' ? parent : null;
+        openFoodPhotoModal(
+          el.dataset.dayKey || (targetMeal && targetMeal.dayKey) || todayStr(),
+          el.dataset.date || (targetMeal && targetMeal.date) || el.dataset.dayKey || todayStr(),
+          targetMeal
+        );
         break;
+      }
       case 'captureFoodPhoto':
         await captureFoodPhoto();
         break;
@@ -763,6 +776,7 @@ document.addEventListener('click', async (e) => {
           modal.photo = null;
           modal.results = null;
           modal.manualId = '';
+          modal.override = null;
           modal.error = '';
           modal.busy = false;
           modal.mealName = modal.mealName || defaultFoodMealName();
@@ -776,6 +790,7 @@ document.addEventListener('click', async (e) => {
           const idx = Number(el.dataset.index);
           if (modal.results[idx]) {
             modal.manualId = '';
+            modal.override = null;
             modal.selectedIndex = idx;
             modal.quantity = Math.max(1, Math.round(modal.results[idx].portion || 100));
             renderModals();
@@ -787,6 +802,15 @@ document.addEventListener('click', async (e) => {
         const modal = foodPhotoModal();
         if (modal && modal.step === 'result') {
           modal.quantity = clampNum(parseIntVal(el.dataset.qty, 100), 1, 3000);
+          modal.override = null;
+          renderModals();
+        }
+        break;
+      }
+      case 'resetFoodPhotoValues': {
+        const modal = foodPhotoModal();
+        if (modal && modal.step === 'result') {
+          modal.override = null;
           renderModals();
         }
         break;
@@ -800,19 +824,36 @@ document.addEventListener('click', async (e) => {
         const qty = clampNum(parseIntVal(modal.quantity, sel.portion || 100), 1, 3000);
         if (!(qty > 0)) { toast('Inserisci una quantità valida in grammi.', 'error'); break; }
         const round1 = value => Math.round(value * 10) / 10;
-        const kcal = Math.round(sel.kcal * qty / 100);
-        const protein = round1(sel.protein * qty / 100);
-        const carbs = round1(sel.carbs * qty / 100);
-        const fat = round1(sel.fat * qty / 100);
-        const mealName = FOOD_PHOTO_MEALS.includes(modal.mealName) ? modal.mealName : 'Altro';
+        const override = modal.override || null;
+        const kcal = override ? round1(Math.max(0, Number(override.kcal) || 0)) : Math.round(sel.kcal * qty / 100);
+        const protein = override ? round1(Math.max(0, Number(override.protein) || 0)) : round1(sel.protein * qty / 100);
+        const carbs = override ? round1(Math.max(0, Number(override.carbs) || 0)) : round1(sel.carbs * qty / 100);
+        const fat = override ? round1(Math.max(0, Number(override.fat) || 0)) : round1(sel.fat * qty / 100);
         const confidenceNote = manualFood ? 'alimento scelto manualmente' : `confidenza ${foodPhotoConfidenceLabel(sel.confidence)}`;
+        const editedNote = override ? ' · valori modificati manualmente' : '';
         modal.busy = true;
         renderModals();
         try {
           const item = {
             id: uid(), name: sel.name, quantity: qty, unit: 'g', calories: kcal, protein, carbs, fat,
-            notes: `Stima da foto · ${confidenceNote} · riferimento ${sel.kcal} kcal/100 g`, orderIndex: 0,
+            notes: `Stima da foto · ${confidenceNote}${editedNote} · riferimento ${sel.kcal} kcal/100 g`, orderIndex: 0,
           };
+          // Se la fotocamera è stata aperta da un pasto in modifica, aggiunge l'alimento alla bozza del pasto.
+          if (modal.addToDraft) {
+            const target = modal.targetMeal;
+            if (!target || target.type !== 'mealEdit' || !target.draft || !state.ui.modals.includes(target)) {
+              throw new Error('Il pasto di destinazione non è più aperto. Riprova.');
+            }
+            if (!String(target.draft.name || '').trim()) target.draft.name = modal.draftMealName || defaultFoodMealName();
+            if (!Array.isArray(target.draft.items)) target.draft.items = [];
+            item.orderIndex = target.draft.items.length;
+            target.draft.items.push(item);
+            state.ui.modals = state.ui.modals.filter(m => m !== modal);
+            renderModals();
+            toast(`Aggiunto a ${target.draft.name}: ${sel.name} · ${qty} g · ${fmtKcal(kcal)} (stima). Puoi modificare l'alimento con la matita.`, 'success');
+            break;
+          }
+          const mealName = FOOD_PHOTO_MEALS.includes(modal.mealName) ? modal.mealName : 'Altro';
           // Se nel giorno esiste già un pasto consumato con lo stesso nome (es. Cena), aggiunge l'alimento a quel pasto.
           const day = findDay(modal.dayKey);
           const sameName = day ? [...(day.consumedMeals || [])]
@@ -1089,6 +1130,7 @@ document.addEventListener('change', async (e) => {
       modal.photo = '';
       modal.results = null;
       modal.manualId = '';
+      modal.override = null;
       modal.error = '';
       renderModals();
       try {
@@ -1108,6 +1150,7 @@ document.addEventListener('change', async (e) => {
       const modal = foodPhotoModal();
       if (modal && modal.step === 'result') {
         modal.quantity = clampNum(parseIntVal(el.value, modal.quantity || 100), 1, 3000);
+        modal.override = null;
         renderModals();
       }
       return;
@@ -1124,8 +1167,23 @@ document.addEventListener('change', async (e) => {
       const modal = foodPhotoModal();
       if (modal && modal.step === 'result') {
         modal.manualId = el.value || '';
+        modal.override = null;
         const picked = modal.manualId ? (window.FoodRecognitionDB || []).find(f => f.id === modal.manualId) : null;
         if (picked) modal.quantity = Math.max(1, Math.round(picked.portion || 100));
+        renderModals();
+      }
+      return;
+    }
+    if (['foodPhotoKcal', 'foodPhotoProtein', 'foodPhotoCarbs', 'foodPhotoFat'].includes(kind)) {
+      const modal = foodPhotoModal();
+      if (modal && modal.step === 'result') {
+        const fieldKey = { foodPhotoKcal: 'kcal', foodPhotoProtein: 'protein', foodPhotoCarbs: 'carbs', foodPhotoFat: 'fat' }[kind];
+        const readInput = id => Math.max(0, parseNum((document.getElementById(id) || {}).value, 0));
+        modal.override = {
+          kcal: readInput('food-photo-kcal'), protein: readInput('food-photo-protein'),
+          carbs: readInput('food-photo-carbs'), fat: readInput('food-photo-fat'),
+        };
+        modal.override[fieldKey] = Math.max(0, parseNum(el.value, 0));
         renderModals();
       }
       return;
