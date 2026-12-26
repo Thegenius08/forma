@@ -1,0 +1,58 @@
+name: Release assets
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    name: Build FormaWeb.exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build executable
+        shell: pwsh
+        run: |
+          python -m pip install -r web/requirements.txt
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name FormaWeb --icon web/formaweb.ico --add-data "web/web;web" web/server.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FormaWeb-Windows
+          path: dist/FormaWeb.exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/FormaWeb.exe
+
+  ios-unsigned:
+    name: Build unsigned iOS package
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Archive without signing
+        run: |
+          xcodebuild archive \
+            -project ios/Forma.xcodeproj \
+            -scheme Forma \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Forma.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$RUNNER_TEMP/Forma.xcarchive/Products/Applications/Forma.app" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry Forma-${GITHUB_REF_NAME}-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Forma-iOS-unsigned
+          path: ${{ runner.temp }}/Forma-${{ github.ref_name }}-unsigned.ipa
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: ${{ runner.temp }}/Forma-${{ github.ref_name }}-unsigned.ipa
