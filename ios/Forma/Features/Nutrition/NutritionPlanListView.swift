@@ -12,7 +12,7 @@ struct NutritionPlanListView: View {
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            Theme.ambientBackground
 
             if plans.isEmpty {
                 ScrollView {
@@ -66,7 +66,7 @@ struct NutritionPlanListView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .background(Theme.background)
+                .background(Theme.ambientBackground)
             }
         }
         .toolbar {

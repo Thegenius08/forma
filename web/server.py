@@ -65,13 +65,13 @@ def is_local_request(headers) -> bool:
     require those to be local / same-origin too.
     """
     host = _host_name(headers.get("Host"))
-    if host and host not in LOCAL_HOSTS:
+    if host not in LOCAL_HOSTS:
         return False
     origin = headers.get("Origin")
     if origin and _host_name(origin) not in LOCAL_HOSTS:
         return False
     fetch_site = (headers.get("Sec-Fetch-Site") or "").strip().lower()
-    if fetch_site == "cross-site":
+    if fetch_site in ("cross-site", "same-site"):
         return False
     return True
 
@@ -131,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
         while remaining > 0:
             chunk = self.rfile.read(min(remaining, 65536))
             if not chunk:
-                break
+                raise core.ActionError("Richiesta incompleta.")
             data.extend(chunk)
             remaining -= len(chunk)
         return bytes(data)
@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         if path == "/api/ping":
-            self._send_json(200, {"ok": True, "app": APP_NAME, "version": "1.4.0"})
+            self._send_json(200, {"ok": True, "app": APP_NAME, "version": "1.6.0"})
             return
         if path == "/api/bootstrap":
             conn = None
@@ -153,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
                 conn = db.get_conn()
                 self._send_json(200, core.snapshot(conn))
             except Exception as exc:
-                self._error_json(500, f"Impossibile leggere i dati locali: {exc}")
+                self._error_json(500, "Impossibile leggere i dati locali.")
             finally:
                 if conn is not None:
                     conn.close()
@@ -190,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         except core.ActionError as exc:
             self._error_json(400, str(exc))
         except Exception as exc:
-            self._error_json(500, f"Impossibile generare l'esportazione: {exc}")
+            self._error_json(500, "Impossibile generare l'esportazione.")
         finally:
             if conn is not None:
                 conn.close()
@@ -252,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self._error_json(400, "Richiesta non valida.")
         except Exception as exc:
-            self._error_json(500, f"Errore imprevisto: {exc}")
+            self._error_json(500, "Errore imprevisto.")
         finally:
             if conn is not None:
                 conn.close()
@@ -267,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
         except core.ActionError as exc:
             self._error_json(400, str(exc))
         except Exception as exc:
-            self._error_json(500, f"Importazione non riuscita: {exc}")
+            self._error_json(500, "Importazione non riuscita.")
         finally:
             if conn is not None:
                 conn.close()

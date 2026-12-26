@@ -46,7 +46,7 @@ struct NutritionAnalyticsView: View {
             .padding(.top, 6)
             .padding(.bottom, 28)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .onChange(of: filter) { _, _ in
             selectedDayID = nil
         }

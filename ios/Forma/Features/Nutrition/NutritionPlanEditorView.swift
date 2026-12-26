@@ -92,7 +92,7 @@ struct NutritionPlanEditorView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle(plan == nil ? "Nuovo piano" : "Modifica piano")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

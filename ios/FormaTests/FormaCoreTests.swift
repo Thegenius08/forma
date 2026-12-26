@@ -228,4 +228,116 @@ final class FormaCoreTests: XCTestCase {
         XCTAssertEqual(restoredPlan.exercises.count, 1)
         XCTAssertEqual(restoredPlan.sortedExercises.first?.targetReps, 8)
     }
+
+    // MARK: Hardening 1.6.0
+
+    func testCSVFormulaInjectionNeutralizedButNegativeNumberKept() {
+        XCTAssertEqual(CSVExporter.sanitizedCell("=2+2"), "'=2+2")
+        XCTAssertEqual(CSVExporter.sanitizedCell("+cmd"), "'+cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("-cmd"), "'-cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("@cmd"), "'@cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("\t=cmd"), "'\t=cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("-1,5"), "-1,5")
+        XCTAssertEqual(CSVExporter.sanitizedCell("Pasta"), "Pasta")
+    }
+
+    @MainActor
+    func testTrainingAdherenceIgnoresFutureScheduledEvents() async throws {
+        let today = try XCTUnwrap(AppCalendar.date(fromDayKey: "2026-06-10"))
+        let completed = CalendarEvent(date: today, kind: .completed, planNameSnapshot: "Upper")
+        let future = CalendarEvent(date: AppCalendar.addingDays(7, to: today), kind: .scheduled, planNameSnapshot: "Lower")
+        let summary = TrainingAnalytics.compute(
+            sessions: [],
+            events: [completed, future],
+            healthWorkouts: [],
+            interval: AppCalendar.monthInterval(containing: today),
+            now: today
+        )
+        XCTAssertEqual(summary.adherenceFraction ?? 0, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(summary.dueEvents, 1)
+    }
+
+    @MainActor
+    func testAssignPlanPreservesConsumedLinkByMealName() async throws {
+        let schema = Schema([
+            WorkoutPlan.self, WorkoutExercise.self, CalendarEvent.self, WorkoutSession.self,
+            PerformedExercise.self, PerformedSet.self, NutritionPlan.self, MealTemplate.self,
+            FoodItem.self, NutritionDay.self, PlannedMeal.self, PlannedFood.self,
+            ConsumedMeal.self, ConsumedFood.self, UserSettings.self, HealthWorkout.self,
+            HeartRateSample.self
+        ])
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [configuration])
+        let context = container.mainContext
+        let plan = NutritionPlan(name: "Piano")
+        let meal = MealTemplate(name: "Pranzo", orderIndex: 0)
+        meal.items = [FoodItem(name: "Pasta", quantity: 100, unit: "g", calories: 350, protein: 12, carbs: 70, fat: 1, orderIndex: 0)]
+        plan.meals = [meal]
+        context.insert(plan)
+        try context.save()
+
+        let date = try XCTUnwrap(AppCalendar.date(fromDayKey: "2026-06-10"))
+        let day = try NutritionScheduler.assign(plan: plan, to: date, context: context)
+        let planned = try XCTUnwrap(day.plannedMeals.first)
+        _ = try NutritionScheduler.markConsumed(planned, context: context)
+        let reassigned = try NutritionScheduler.assign(plan: plan, to: date, context: context)
+        XCTAssertEqual(reassigned.consumedMeals.first?.plannedMealID, reassigned.plannedMeals.first?.id)
+    }
+
+    // MARK: Riconoscimento alimenti
+
+    func testFoodRecognitionCatalogMatchesWebArchive() {
+        XCTAssertEqual(FoodRecognitionService.catalogCount, 125)
+        XCTAssertEqual(Set(FoodRecognitionService.catalog.map(\.id)).count, 125)
+        XCTAssertTrue(FoodRecognitionService.catalog.allSatisfy {
+            $0.defaultPortionGrams > 0 && $0.caloriesPer100g >= 0 && !$0.aliases.isEmpty
+        })
+    }
+
+    func testFoodRecognitionUsesSpecificAliasesAndWordBoundaries() {
+        let applePie = FoodRecognitionService.rank(observations: [
+            .init(identifier: "apple_pie", confidence: 0.72),
+            .init(identifier: "apple", confidence: 0.20)
+        ])
+        XCTAssertEqual(applePie.first?.id, "torta_mele")
+
+        let pineapple = FoodRecognitionService.rank(observations: [
+            .init(identifier: "pineapple", confidence: 0.66)
+        ])
+        XCTAssertEqual(pineapple.first?.id, "ananas")
+
+        let eggplant = FoodRecognitionService.rank(observations: [
+            .init(identifier: "eggplant", confidence: 0.61)
+        ])
+        XCTAssertEqual(eggplant.first?.id, "melanzana", "eggplant non deve essere scambiata per egg/uova")
+    }
+
+    func testFoodRecognitionAggregatesCropsAndRejectsGenericLabels() {
+        let ranked = FoodRecognitionService.rank(observations: [
+            .init(identifier: "spaghetti_carbonara", confidence: 0.34, cropWeight: 1.0),
+            .init(identifier: "carbonara", confidence: 0.28, cropWeight: 0.9),
+            .init(identifier: "pasta", confidence: 0.22, cropWeight: 0.78),
+            .init(identifier: "food", confidence: 0.95, cropWeight: 1.0)
+        ])
+        XCTAssertEqual(ranked.first?.id, "spaghetti_carbonara")
+        XCTAssertGreaterThan(ranked.first?.reliability ?? 0, 0.45)
+        XCTAssertTrue(FoodRecognitionService.rank(observations: [
+            .init(identifier: "food", confidence: 0.99),
+            .init(identifier: "dish", confidence: 0.90)
+        ]).isEmpty)
+    }
+
+    func testFoodRecognitionEstimateScalesPortionAndShowsUncertainty() throws {
+        let pizza = try XCTUnwrap(FoodRecognitionService.catalog.first { $0.id == "pizza_margherita" })
+        let estimate = pizza.estimate(grams: 320)
+        XCTAssertEqual(estimate.calories, 864, accuracy: 0.001)
+        XCTAssertEqual(estimate.protein, 35.2, accuracy: 0.001)
+        XCTAssertLessThan(estimate.calorieRange.lowerBound, estimate.calories)
+        XCTAssertGreaterThan(estimate.calorieRange.upperBound, estimate.calories)
+
+        let draft = pizza.makeDraft(grams: 160)
+        XCTAssertEqual(draft.quantity, 160)
+        XCTAssertEqual(draft.calories, 432)
+        XCTAssertTrue(draft.notes.contains("Stima da foto"))
+    }
 }

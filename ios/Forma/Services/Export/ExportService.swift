@@ -192,13 +192,33 @@ enum ExportService {
         guard backup.schemaVersion == BackupFile.currentSchemaVersion else {
             throw ExportError.unsupportedSchema(backup.schemaVersion)
         }
-        guard Set(backup.nutritionDays.map(\.dayKey)).count == backup.nutritionDays.count else {
-            throw ExportError.invalidBackup("contiene giornate alimentari duplicate.")
+        func requireUnique<T: Hashable>(_ values: [T], _ label: String) throws {
+            guard Set(values).count == values.count else {
+                throw ExportError.invalidBackup("contiene \(label) duplicati.")
+            }
         }
-        guard Set(backup.healthWorkouts.map(\.healthKitUUID)).count == backup.healthWorkouts.count else {
-            throw ExportError.invalidBackup("contiene allenamenti HealthKit duplicati.")
+        try requireUnique(backup.workoutPlans.map(\.id), "identificativi scheda")
+        try requireUnique(backup.workoutPlans.flatMap { $0.exercises.map(\.id) }, "identificativi esercizio")
+        try requireUnique(backup.workoutSessions.map(\.id), "identificativi sessione")
+        try requireUnique(backup.workoutSessions.flatMap { $0.exercises.map(\.id) }, "identificativi esercizio svolto")
+        try requireUnique(backup.workoutSessions.flatMap { $0.exercises.flatMap { $0.sets.map(\.id) } }, "identificativi serie")
+        try requireUnique(backup.calendarEvents.map(\.id), "identificativi evento")
+        try requireUnique(backup.nutritionPlans.map(\.id), "identificativi piano alimentare")
+        try requireUnique(backup.nutritionPlans.flatMap { $0.meals.map(\.id) }, "identificativi pasto modello")
+        try requireUnique(backup.nutritionDays.map(\.dayKey), "giornate alimentari")
+        try requireUnique(backup.nutritionDays.flatMap { $0.plannedMeals.map(\.id) }, "identificativi pasto previsto")
+        try requireUnique(backup.nutritionDays.flatMap { $0.consumedMeals.map(\.id) }, "identificativi pasto consumato")
+        try requireUnique(backup.healthWorkouts.map(\.healthKitUUID), "allenamenti Apple Salute")
+        guard backup.healthWorkouts.allSatisfy({ !$0.healthKitUUID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            throw ExportError.invalidBackup("contiene un allenamento Apple Salute senza identificativo HealthKit.")
+        }
+        guard backup.workoutSessions.filter({ $0.completedAt == nil }).count <= 1 else {
+            throw ExportError.invalidBackup("contiene più sessioni di allenamento attive.")
         }
 
+        // Delete and insert in the same SwiftData transaction: one save only.
+        // If anything fails, rollback restores the previous archive instead
+        // of leaving an empty database after a committed deletion.
         do {
             for plan in try context.fetch(FetchDescriptor<WorkoutPlan>()) { context.delete(plan) }
             for event in try context.fetch(FetchDescriptor<CalendarEvent>()) { context.delete(event) }
@@ -207,13 +227,7 @@ enum ExportService {
             for day in try context.fetch(FetchDescriptor<NutritionDay>()) { context.delete(day) }
             for workout in try context.fetch(FetchDescriptor<HealthWorkout>()) { context.delete(workout) }
             for settings in try context.fetch(FetchDescriptor<UserSettings>()) { context.delete(settings) }
-            try context.save()
-        } catch {
-            context.rollback()
-            throw ExportError.saveFailed(error.localizedDescription)
-        }
 
-        do {
             for dto in backup.workoutPlans {
                 context.insert(dto.makeModel())
             }
@@ -240,7 +254,6 @@ enum ExportService {
             try context.save()
         } catch {
             context.rollback()
-            _ = UserSettingsStore.ensure(in: context)
             throw ExportError.saveFailed(error.localizedDescription)
         }
 

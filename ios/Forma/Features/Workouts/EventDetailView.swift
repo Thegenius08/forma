@@ -76,7 +76,7 @@ struct EventDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Dettaglio allenamento")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showEditor) {

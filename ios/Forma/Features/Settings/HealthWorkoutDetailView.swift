@@ -30,7 +30,7 @@ struct HealthWorkoutDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Allenamento Apple Watch")
         .navigationBarTitleDisplayMode(.inline)
     }

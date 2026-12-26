@@ -13,7 +13,7 @@ EXPORT_CONTENT_LABELS = {
     "complete": "Report completo",
     "workoutPlans": "Schede di allenamento",
     "workoutHistory": "Storico allenamenti",
-    "healthWorkouts": "Dati Apple Watch",
+    "healthWorkouts": "Dati Apple Salute",
     "nutritionPlans": "Piani alimentari",
     "nutritionHistory": "Storico alimentazione",
     "statistics": "Statistiche",
@@ -36,11 +36,22 @@ def export_json(conn):
 # MARK: CSV helpers
 
 
+def _csv_cell(cell):
+    text = "" if cell is None else str(cell)
+    stripped = text.lstrip(" \t\r\n\x0b\x0c")
+    if stripped[:1] in ("=", "+", "-", "@"):
+        # Keep legitimate negative numbers numeric; neutralize text that a
+        # spreadsheet could interpret as a formula/DDE command.
+        if not (stripped.startswith("-") and stripped[1:].replace(",", ".", 1).replace(".", "", 1).isdigit()):
+            return "'" + text
+    return text
+
+
 def _csv_bytes(rows):
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
     for row in rows:
-        writer.writerow(["" if cell is None else str(cell) for cell in row])
+        writer.writerow([_csv_cell(cell) for cell in row])
     return b"\xef\xbb\xbf" + buffer.getvalue().encode("utf-8")
 
 
@@ -319,6 +330,48 @@ def _insert_food_rows(conn, table, meal_id, items):
         )
 
 
+def _validate_backup(data):
+    keys = ("workoutPlans", "workoutSessions", "calendarEvents", "nutritionPlans", "nutritionDays", "healthWorkouts")
+    for key in keys:
+        if key not in data:
+            raise core.ActionError(f"Backup non valido: manca '{key}'. Un backup completo di Forma deve contenere tutte le sezioni.")
+        if not isinstance(data[key], list):
+            raise core.ActionError(f"Backup non valido: '{key}' deve essere una lista.")
+        if any(not isinstance(item, dict) for item in data[key]):
+            raise core.ActionError(f"Backup non valido: '{key}' contiene elementi non validi.")
+    settings = data.get("settings")
+    if settings is not None and not isinstance(settings, dict):
+        raise core.ActionError("Backup non valido: 'settings' deve essere un oggetto.")
+    def unique(values, label):
+        seen = set()
+        for value in values:
+            text = _s(value)
+            if not text:
+                continue
+            if text in seen:
+                raise core.ActionError(f"Backup non valido: {label} duplicati.")
+            seen.add(text)
+    unique((p.get("id") for p in data["workoutPlans"]), "identificativi scheda")
+    unique((s.get("id") for s in data["workoutSessions"]), "identificativi sessione")
+    unique((e.get("id") for e in data["calendarEvents"]), "identificativi evento")
+    unique((p.get("id") for p in data["nutritionPlans"]), "identificativi piano alimentare")
+    unique((d.get("dayKey") for d in data["nutritionDays"]), "giornate alimentari")
+    unique((w.get("healthKitUUID") for w in data["healthWorkouts"]), "allenamenti Apple Salute")
+    for w in data["healthWorkouts"]:
+        if not _s(w.get("healthKitUUID")):
+            raise core.ActionError("Backup non valido: allenamento Apple Salute senza identificativo HealthKit.")
+    nested = [
+        ("workoutPlans", "exercises"), ("workoutSessions", "exercises"),
+        ("nutritionPlans", "meals"), ("nutritionDays", "plannedMeals"),
+        ("nutritionDays", "consumedMeals"), ("healthWorkouts", "heartRateSamples"),
+    ]
+    for parent_key, child_key in nested:
+        for parent in data[parent_key]:
+            children = parent.get(child_key)
+            if children is not None and (not isinstance(children, list) or any(not isinstance(c, dict) for c in children)):
+                raise core.ActionError(f"Backup non valido: '{child_key}' deve essere una lista di oggetti.")
+
+
 def import_backup(conn, raw: bytes):
     try:
         text = raw.decode("utf-8-sig")
@@ -331,9 +384,7 @@ def import_backup(conn, raw: bytes):
         if data.get("schemaVersion") is None:
             raise core.ActionError("Il file non è un backup di Forma (manca schemaVersion). Per i dati Apple Salute usa «Importa file Apple Salute» con export.zip o export.xml.")
         raise core.ActionError(f"Schema del backup non supportato (versione {data.get('schemaVersion')}). Versione supportata: 1.")
-    for key in ("workoutPlans", "workoutSessions", "calendarEvents", "nutritionPlans", "nutritionDays", "healthWorkouts"):
-        if key in data and not isinstance(data[key], list):
-            raise core.ActionError(f"Backup non valido: '{key}' deve essere una lista.")
+    _validate_backup(data)
 
     try:
         for table in db.DOMAIN_TABLES:

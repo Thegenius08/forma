@@ -273,6 +273,9 @@ def training_summary(snap, start, end):
     completed_events = sum(1 for e in events if e["kindRaw"] == "completed")
     pending_events = sum(1 for e in events if e["kindRaw"] == "scheduled")
     skipped_events = sum(1 for e in events if e["kindRaw"] == "skipped")
+    today = date_cls.today()
+    due_events = [e for e in events if not (e["kindRaw"] == "scheduled" and date_cls.fromisoformat(e["date"]) > today)]
+    due_completed = sum(1 for e in due_events if e["kindRaw"] == "completed")
     health = []
     for w in snap["healthWorkouts"]:
         d = local_date_of(w.get("startDate"))
@@ -291,7 +294,7 @@ def training_summary(snap, start, end):
         "totalDuration": total_duration, "totalVolume": total_volume, "hasVolumeData": total_volume > 0,
         "completedSets": completed_sets, "totalReps": total_reps,
         "completedEvents": completed_events, "pendingEvents": pending_events, "skippedEvents": skipped_events,
-        "totalEvents": len(events), "adherence": (completed_events / len(events)) if events else None,
+        "totalEvents": len(events), "adherence": (due_completed / len(due_events)) if due_events else None,
         "averagePerWeek": (len(sessions) / (days / 7)) if days >= 7 else None,
         "averagePerMonth": (len(sessions) / (days / 30.4375)) if days >= 28 else None,
         "healthCount": len(health), "healthDuration": health_duration, "hasHealthData": bool(health),
@@ -409,11 +412,13 @@ def nutrition_summary(snap, start, end):
     for d, day in period_days:
         planned_ids = {m["id"] for m in day.get("plannedMeals", [])}
         planned_count = len(planned_ids)
+        consumed_planned_ids = {m.get("plannedMealID") for m in day.get("consumedMeals", []) if m.get("plannedMealID") in planned_ids}
         consumed_planned = [m for m in day.get("consumedMeals", []) if m.get("plannedMealID") in planned_ids]
         recorded = [m for m in day.get("consumedMeals", []) if m.get("items")]
         unplanned = [m for m in recorded if not (m.get("plannedMealID") in planned_ids)]
-        planned_total += planned_count
-        planned_consumed_total += len(consumed_planned)
+        if d <= date_cls.today() or consumed_planned_ids:
+            planned_total += planned_count
+            planned_consumed_total += len(consumed_planned_ids)
         unplanned_total += len(unplanned)
         if not recorded:
             continue
@@ -452,7 +457,7 @@ def nutrition_summary(snap, start, end):
     }
 
 
-# MARK: Apple Watch
+# MARK: Apple Salute
 
 
 def health_summary(snap, start, end):

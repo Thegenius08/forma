@@ -56,21 +56,20 @@ final class HealthKitManager {
         needsAuthorizationRequest = false
         UserDefaults.standard.set(true, forKey: DefaultsKey.healthRequested)
         // Una nuova richiesta può concedere tipi prima non accessibili:
-        // ripartiamo dall'inizio per leggere tutto lo storico disponibile.
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.healthAnchor)
-        await sync(context: context)
+        // rileggiamo tutto lo storico, ma senza cancellare l'anchor prima
+        // che la sync riesca (sync lo aggiorna solo dopo l'applicazione).
+        await sync(context: context, fullReload: true)
     }
 
     /// Rilegge tutto lo storico disponibile da Apple Salute senza creare duplicati.
     /// Utile dopo aver modificato i permessi di lettura nelle Impostazioni di iOS.
     func reloadHistory(context: ModelContext) async {
         guard isAvailable, !isSyncing else { return }
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.healthAnchor)
-        await sync(context: context)
+        await sync(context: context, fullReload: true)
     }
 
     /// Sincronizza nuovi allenamenti, aggiornamenti ed eliminazioni da HealthKit.
-    func sync(context: ModelContext) async {
+    func sync(context: ModelContext, fullReload: Bool = false) async {
         guard isAvailable else {
             lastError = HealthSyncError.unavailable.errorDescription
             return
@@ -87,7 +86,7 @@ final class HealthKitManager {
 
         let defaults = UserDefaults.standard
         do {
-            let anchor = defaults.data(forKey: DefaultsKey.healthAnchor)
+            let anchor = fullReload ? nil : defaults.data(forKey: DefaultsKey.healthAnchor)
             let batch = try await client.fetchChanges(anchorData: anchor)
 
             syncPhase = "Aggiornamento dello storico locale…"
@@ -180,16 +179,19 @@ final class HealthKitManager {
         workout.startDate = item.startDate
         workout.endDate = item.endDate
         workout.durationSeconds = item.durationSeconds
-        workout.activeEnergyKcal = item.activeEnergyKcal
-        workout.distanceMeters = item.distanceMeters
-        workout.distanceTypeName = item.distanceTypeName
-        workout.averageHeartRate = item.averageHeartRate
-        workout.maxHeartRate = item.maxHeartRate
+        // A revoked permission or a failed detail query must not erase data
+        // already imported: nil/empty detail means "not available now".
+        if let value = item.activeEnergyKcal { workout.activeEnergyKcal = value }
+        if let value = item.distanceMeters { workout.distanceMeters = value }
+        if let value = item.distanceTypeName { workout.distanceTypeName = value }
+        if let value = item.averageHeartRate { workout.averageHeartRate = value }
+        if let value = item.maxHeartRate { workout.maxHeartRate = value }
         workout.sourceName = item.sourceName
         workout.sourceBundleID = item.sourceBundleID
-        workout.deviceName = item.deviceName
+        if let value = item.deviceName { workout.deviceName = value }
         workout.importedAt = Date()
 
+        guard !item.heartRateSamples.isEmpty else { return }
         let oldSamples = workout.heartRateSamples
         workout.heartRateSamples.removeAll()
         for old in oldSamples {

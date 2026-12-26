@@ -18,7 +18,7 @@ struct WorkoutHomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
-                .background(Theme.background)
+                .background(Theme.ambientBackground)
 
                 switch router.workoutSection {
                 case .plans:
@@ -29,7 +29,7 @@ struct WorkoutHomeView: View {
                     WorkoutHistoryView()
                 }
             }
-            .background(Theme.background.ignoresSafeArea())
+            .background(Theme.ambientBackground)
             .navigationTitle("Allenamento")
             .navigationBarTitleDisplayMode(.inline)
         }

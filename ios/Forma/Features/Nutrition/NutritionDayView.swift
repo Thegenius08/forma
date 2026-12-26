@@ -68,7 +68,7 @@ struct NutritionDayView: View {
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Giornata alimentare")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -821,7 +821,7 @@ struct AssignPlanPickerSheet: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle(existingDay?.planID == nil ? "Assegna piano" : "Cambia piano")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

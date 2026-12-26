@@ -4,19 +4,19 @@ App iOS nativa in italiano per gestire schede di allenamento, calendario, piani 
 
 ## Requisiti
 
-- Xcode 16 o successivo (Swift 6, iOS 17.0 come deployment target).
+- Xcode 26 consigliato per Liquid Glass (Swift 6, iOS 17.0 come deployment target; su iOS 26 vengono usate le API Liquid Glass, prima fallback materiali/solidi).
 - iPhone con iOS 17 o successivo. L'app è progettata solo per iPhone (`TARGETED_DEVICE_FAMILY = 1`).
 - Per eseguire su iPhone fisico: un Apple Developer Team configurato in Xcode (Signing & Capabilities). Il progetto usa la firma automatica e include l'entitlement HealthKit in `Forma.entitlements`.
 - Per Apple Salute/Apple Watch: iPhone fisico. Sul simulatore HealthKit può non essere disponibile e l'app lo segnala.
 
 ## Avvio
 
-1. Aprire `Forma.xcodeproj` con Xcode 16+.
+1. Aprire `Forma.xcodeproj` con Xcode 26 (consigliato) o successivo compatibile.
 2. Selezionare il target `Forma` > Signing & Capabilities, scegliere il proprio Team e, se necessario, cambiare il bundle identifier (`it.forma.app`).
 3. Verificare che la capability HealthKit sia presente (è già configurata tramite `Forma.entitlements` e `NSHealthShareUsageDescription`).
 4. Eseguire su iPhone. Al primo avvio l'app crea l'archivio SwiftData locale.
 
-Il target `FormaTests` contiene test unitari XCTest (filtri data, bucket, bozze alimentari, analisi allenamento/esercizi/alimentazione, round-trip JSON). Eseguire con Product > Test (⌘U) su macOS.
+Il target `FormaTests` contiene 13 test unitari XCTest (filtri data, bucket, bozze alimentari, analisi allenamento/esercizi/alimentazione, round-trip JSON, riconoscimento alimenti, CSV sicuro, aderenza e riassegnazione piano). Eseguire con Product > Test (⌘U) su macOS.
 
 ## Funzionalità
 
@@ -35,7 +35,9 @@ Il target `FormaTests` contiene test unitari XCTest (filtri data, bucket, bozze 
 - **Storico**: sessioni completate con dettaglio di esercizi, serie, carichi, volume, durata e note.
 
 ### Alimentazione
-- **Piani**: più piani alimentari con pasti liberi (preset: Colazione, Spuntino, Pranzo, Merenda, Cena, Altro pasto) e alimenti con quantità, unità, calorie, proteine, carboidrati, grassi e note. I valori sono esclusivamente quelli inseriti dall'utente: non esistono banche dati nutrizionali o stime automatiche.
+- **Piani**: più piani alimentari con pasti liberi (preset: Colazione, Spuntino, Pranzo, Merenda, Cena, Altro pasto) e alimenti con quantità, unità, calorie, proteine, carboidrati, grassi e note.
+- **Riconoscimento da foto**: fotocamera o libreria foto; Vision analizza sul dispositivo foto intera, ritagli centrali e oggetto saliente, aggrega le etichette e propone fino a 3 alternative tra 125 alimenti (97 dell'archivio FormaWeb più 28 comuni iOS). L'utente conferma alimento e porzione (piccola/tipica/grande, slider o stepper); calorie e macro sono scalati dai valori indicativi per 100 g e mostrati con un intervallo di incertezza. Nessuna foto viene inviata online.
+- **Liquid Glass**: su iOS 26 tab bar, card, chip, banner e azioni principali usano Liquid Glass nativo/interattivo; su iOS 17–25 e con "Riduci trasparenza" attivo restano superfici materiali/solide leggibili.
 - **Calendario alimentazione**: assegnazione di un piano a un giorno (copia nella giornata), pasti previsti modificabili, aggiunta di pasti previsti manuali, pasti realmente consumati separati, segna come consumato/non consumato, modifica di quantità e alimenti effettivi, pasti extra, note.
 - **Confronto**: totali previsti e consumati, obiettivi giornalieri facoltativi (0 = non impostato), avvertenza che i piani non sono prescrizioni mediche o nutrizionali.
 
@@ -96,17 +98,13 @@ Forma.entitlements
 
 ## Stato di verifica (importante)
 
-Questo progetto è stato creato in un ambiente Windows senza Xcode, Swift SDK per iOS, simulatore o iPhone disponibile. Di conseguenza:
-
-- Verificato: parsing sintattico di tutti i file Swift, struttura del progetto Xcode (`project.pbxproj` e scheme condiviso), presenza e coerenza dei file nel target, revisione statica di API e flussi.
-- **Non verificato**: compilazione con `xcodebuild`, esecuzione dei test XCTest, esecuzione su simulatore/iPhone, firma, provisioning HealthKit, resa grafica effettiva e generazione reale di PDF/CSV/JSON.
-- I test in `FormaTests` non sono stati eseguiti qui. Devono essere eseguiti in Xcode su macOS; eventuali errori di compilazione o runtime vanno corretti in quel contesto.
+La CI GitHub Actions compila l'app ed esegue gli XCTest su un runner macOS a ogni push. Restano da verificare su iPhone fisico: resa Liquid Glass, fotocamera/libreria foto, HealthKit e firma/provisioning. L'accuratezza reale del riconoscimento richiede un dataset di foto etichettate; i test automatici coprono ranking, alias, aggregazione dei ritagli e calcolo porzione/calorie.
 
 ## Note e limiti intenzionali
 
 - L'app non scrive su Apple Salute e non registra allenamenti dall'app nell'app Salute.
 - Non esiste un'app watchOS separata: la prima versione legge gli allenamenti già registrati da Apple Watch in Apple Salute.
-- I valori nutrizionali non vengono cercati online né stimati: se l'utente non li inserisce, restano quelli che imposta (anche 0).
+- I valori nutrizionali manuali non vengono cercati online. Solo il riconoscimento da foto propone una stima locale, sempre da confermare e correggere.
 - Gli obiettivi giornalieri non hanno valori predefiniti: 0 significa non impostato.
 - Il calendario è interno all'app; non è stata aggiunta la sincronizzazione con Calendario/EventKit né notifiche locali, non richieste tra le funzionalità obbligatorie.
 - Su iOS 17 alcune distanze (canottaggio, pagaia, sci di fondo, pattinaggio) non sono disponibili tramite HealthKit e vengono mostrate come non registrate; diventano disponibili da iOS 18.

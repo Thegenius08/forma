@@ -327,7 +327,9 @@ function trainingSummary(sessions, events, healthWorkouts, range) {
     }
   }
   const periodEvents = (events || []).filter(e => e.kindRaw !== 'rest' && e.date >= range.start && e.date < range.end);
+  const dueEvents = periodEvents.filter(e => !(e.kindRaw === 'scheduled' && e.date > todayStr()));
   const completedEvents = periodEvents.filter(e => e.kindRaw === 'completed').length;
+  const dueCompletedEvents = dueEvents.filter(e => e.kindRaw === 'completed').length;
   const pendingEvents = periodEvents.filter(e => e.kindRaw === 'scheduled').length;
   const skippedEvents = periodEvents.filter(e => e.kindRaw === 'skipped').length;
   const healthPeriod = (healthWorkouts || []).filter(w => { const d = isoLocalDate(w.startDate); return d && d >= range.start && d < range.end; });
@@ -342,7 +344,7 @@ function trainingSummary(sessions, events, healthWorkouts, range) {
     range, granularity: gran, buckets, sessions: completed, events: periodEvents, healthWorkouts: healthPeriod,
     totalDuration, totalVolume, hasVolumeData: totalVolume > 0, completedSets, totalReps,
     completedEvents, pendingEvents, skippedEvents, totalEvents: periodEvents.length,
-    adherence: periodEvents.length > 0 ? completedEvents / periodEvents.length : null,
+    adherence: dueEvents.length > 0 ? dueCompletedEvents / dueEvents.length : null,
     averagePerWeek: days >= 7 ? completed.length / (days / 7) : null,
     averagePerMonth: days >= 28 ? completed.length / (days / 30.4375) : null,
     healthCount: healthPeriod.length, healthDuration, hasHealthData: healthPeriod.length > 0,
@@ -446,10 +448,13 @@ function nutritionSummary(days, range) {
     const plannedIds = new Set((day.plannedMeals || []).map(m => m.id));
     const plannedCount = plannedIds.size;
     const consumedPlanned = (day.consumedMeals || []).filter(m => m.plannedMealID && plannedIds.has(m.plannedMealID));
+    const consumedPlannedIds = new Set(consumedPlanned.map(m => m.plannedMealID));
     const recorded = (day.consumedMeals || []).filter(m => (m.items || []).length > 0);
     const unplanned = recorded.filter(m => !(m.plannedMealID && plannedIds.has(m.plannedMealID)));
-    plannedTotal += plannedCount;
-    plannedConsumedTotal += consumedPlanned.length;
+    if (day.date <= todayStr() || consumedPlannedIds.size) {
+      plannedTotal += plannedCount;
+      plannedConsumedTotal += consumedPlannedIds.size;
+    }
     unplannedTotal += unplanned.length;
     if (!recorded.length) continue;
     let totals = { calories: 0, protein: 0, carbs: 0, fat: 0 };
@@ -480,7 +485,7 @@ function nutritionSummary(days, range) {
   };
 }
 
-// MARK: Analisi — Apple Watch
+// MARK: Analisi — Apple Salute
 
 function healthSummary(workouts, range) {
   const gran = bucketGranularity(range.start, range.end);

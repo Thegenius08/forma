@@ -26,6 +26,34 @@ enum Theme {
     static let elevated = Color(uiColor: UIColor.tertiarySystemGroupedBackground)
     static let separator = Color(uiColor: UIColor.separator).opacity(0.22)
 
+    /// Sfondo ambientale tenue: dà al Liquid Glass colore e profondità da
+    /// rifrangere senza compromettere la leggibilità dei contenuti.
+    static var ambientBackground: some View {
+        ZStack {
+            background
+            RadialGradient(
+                colors: [brand.opacity(0.20), .clear],
+                center: .topLeading,
+                startRadius: 20,
+                endRadius: 430
+            )
+            RadialGradient(
+                colors: [nutrition.opacity(0.13), .clear],
+                center: .topTrailing,
+                startRadius: 10,
+                endRadius: 380
+            )
+            RadialGradient(
+                colors: [progress.opacity(0.11), .clear],
+                center: .bottomTrailing,
+                startRadius: 20,
+                endRadius: 460
+            )
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
     // Gradienti
     static var brandGradient: LinearGradient {
         LinearGradient(

@@ -28,7 +28,7 @@ struct ExerciseProgressView: View {
                 )
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Andamento esercizio")
         .navigationBarTitleDisplayMode(.inline)
     }

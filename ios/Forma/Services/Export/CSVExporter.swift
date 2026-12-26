@@ -23,11 +23,25 @@ enum CSVExporter {
         }
 
         private func escape(_ field: String) -> String {
-            if field.contains(";") || field.contains("\"") || field.contains("\n") || field.contains("\r") {
-                return "\"\(field.replacingOccurrences(of: "\"", with: "\"\""))\""
+            let safe = CSVExporter.sanitizedCell(field)
+            if safe.contains(";") || safe.contains("\"") || safe.contains("\n") || safe.contains("\r") {
+                return "\"\(safe.replacingOccurrences(of: "\"", with: "\"\""))\""
             }
-            return field
+            return safe
         }
+    }
+
+    /// Neutralizes spreadsheet formula/DDE injection in user text while
+    /// keeping legitimate negative numbers numeric.
+    nonisolated static func sanitizedCell(_ field: String) -> String {
+        let stripped = field.drop(while: { $0 == " " || $0 == "\t" || $0 == "\r" || $0 == "\n" })
+        guard let first = stripped.first, "=+-@".contains(first) else { return field }
+        if first == "-" {
+            let rest = stripped.dropFirst()
+            let normalized = rest.replacingOccurrences(of: ",", with: ".")
+            if Double(normalized) != nil { return field }
+        }
+        return "'" + field
     }
 
     // MARK: Numeri e date per CSV

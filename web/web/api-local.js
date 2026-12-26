@@ -30,8 +30,17 @@
   }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function fail(message) { throw new Error(message); }
-  function validDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s + 'T12:00:00').getTime()); }
-  function validTime(s) { return s === null || /^\d{2}:\d{2}$/.test(s); }
+  function validDate(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+  }
+  function validTime(s) {
+    if (s === null || s === undefined || s === '') return true;
+    const match = /^(\d{2}):(\d{2})$/.exec(s);
+    return !!match && Number(match[1]) <= 23 && Number(match[2]) <= 59;
+  }
   function localMidnightISO(ymdStr) {
     const [y, m, d] = ymdStr.split('-').map(Number);
     return new Date(y, m - 1, d, 0, 0, 0).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -52,7 +61,7 @@
   function defaultState() {
     return {
       meta: {
-        app: 'FormaWeb', version: '1.4.0', platform: 'static-web', backupSchemaVersion: 1,
+        app: 'FormaWeb', version: '1.6.0', platform: 'static-web', backupSchemaVersion: 1,
         today: todayStr(), healthAvailable: false, healthImported: 0,
         storagePath: 'IndexedDB locale del browser (' + location.host + ')',
       },
@@ -140,8 +149,14 @@
     state.meta.today = todayStr();
     state.meta.healthImported = state.healthWorkouts.length;
     const ok = await idbPut(clone(state));
-    if (!ok) {
-      try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (err) { /* quota */ }
+    if (ok) {
+      try { localStorage.removeItem(LS_KEY); } catch (err) {}
+      return;
+    }
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+    } catch (err) {
+      fail('Impossibile salvare i dati nel browser: spazio di archiviazione non disponibile. Esporta un backup JSON e libera spazio.');
     }
   }
 
@@ -486,6 +501,8 @@
       if (!sortedByOrder(plan.meals).length) fail('Il piano non contiene pasti. Aggiungine almeno uno prima di assegnarlo.');
       const day = ensureDay(date);
       day.date = date;
+      const oldNameById = new Map(day.plannedMeals.map(m => [m.id, clean(m.name).toLowerCase()]));
+      const linked = day.consumedMeals.filter(cm => cm.plannedMealID).map(cm => ({ cm, oldName: oldNameById.get(cm.plannedMealID) || '' }));
       for (const cm of day.consumedMeals) cm.plannedMealID = null;
       day.planID = plan.id; day.planNameSnapshot = plan.name;
       day.plannedMeals = sortedByOrder(plan.meals).map((meal, mi) => ({
@@ -494,6 +511,11 @@
           id: uid(), name: it.name, quantity: it.quantity, unit: it.unit, calories: it.calories, protein: it.protein, carbs: it.carbs, fat: it.fat, notes: it.notes || '', orderIndex: ii,
         })),
       }));
+      const usedNewIds = new Set();
+      for (const { cm, oldName } of linked) {
+        const target = day.plannedMeals.find(m => clean(m.name).toLowerCase() === oldName && !usedNewIds.has(m.id));
+        if (target) { cm.plannedMealID = target.id; usedNewIds.add(target.id); }
+      }
       touchDay(day);
       return { dayKey: day.dayKey };
     },
@@ -604,15 +626,25 @@
         if (seen.has(w.healthKitUUID)) continue;
         seen.add(w.healthKitUUID);
         const fp = `${w.startDate}|${w.endDate}|${w.activityName}`;
-        const existing = byId.get(w.healthKitUUID);
+        let existing = byId.get(w.healthKitUUID);
         if (!existing) {
           const otherId = fingerprint.get(fp);
-          if (otherId && otherId !== w.healthKitUUID) { skipped++; continue; }
+          if (otherId && otherId !== w.healthKitUUID) {
+            existing = byId.get(otherId);
+            w.healthKitUUID = otherId;
+          }
+        }
+        if (!existing) {
           state.healthWorkouts.push(w);
           byId.set(w.healthKitUUID, w);
           added++;
         } else {
-          Object.assign(existing, w);
+          const merged = { ...w };
+          for (const key of ['activeEnergyKcal', 'distanceMeters', 'distanceTypeName', 'averageHeartRate', 'maxHeartRate', 'deviceName']) {
+            if (merged[key] === null || merged[key] === undefined) merged[key] = existing[key];
+          }
+          if (!merged.heartRateSamples.length) merged.heartRateSamples = existing.heartRateSamples;
+          Object.assign(existing, merged);
           updated++;
         }
         fingerprint.set(fp, w.healthKitUUID);
@@ -638,9 +670,15 @@
     await ensureLoaded();
     const fn = ACTIONS[type];
     if (!fn) fail('Azione non riconosciuta.');
-    const result = fn(payload || {}) || {};
-    await persist();
-    return result;
+    const before = clone(state);
+    try {
+      const result = fn(payload || {}) || {};
+      await persist();
+      return result;
+    } catch (err) {
+      state = before;
+      throw err;
+    }
   }
 
   // MARK: Backup JSON
@@ -671,8 +709,19 @@
     if (!data || typeof data !== 'object' || Array.isArray(data)) fail('Il file non è un backup JSON valido di Forma.');
     if (data.schemaVersion !== 1) fail(data.schemaVersion === undefined ? 'Il file non è un backup di Forma (manca schemaVersion). Per i dati Apple Salute usa «Importa file Apple Salute» con export.zip o export.xml.' : `Schema del backup non supportato (versione ${data.schemaVersion}). Versione supportata: 1.`);
     for (const key of ['workoutPlans', 'workoutSessions', 'calendarEvents', 'nutritionPlans', 'nutritionDays', 'healthWorkouts']) {
-      if (key in data && !Array.isArray(data[key])) fail(`Backup non valido: '${key}' deve essere una lista.`);
+      if (!(key in data)) fail(`Backup non valido: manca '${key}'. Un backup completo di Forma deve contenere tutte le sezioni.`);
+      if (!Array.isArray(data[key])) fail(`Backup non valido: '${key}' deve essere una lista.`);
+      if (data[key].some(item => !item || typeof item !== 'object' || Array.isArray(item))) fail(`Backup non valido: '${key}' contiene elementi non validi.`);
     }
+    if (data.settings !== undefined && data.settings !== null && (typeof data.settings !== 'object' || Array.isArray(data.settings))) fail("Backup non valido: 'settings' deve essere un oggetto.");
+    const unique = (values, label) => { const seen = new Set(); for (const value of values) { const text = clean(value); if (!text) continue; if (seen.has(text)) fail(`Backup non valido: ${label} duplicati.`); seen.add(text); } };
+    unique(data.workoutPlans.map(p => p.id), 'identificativi scheda');
+    unique(data.workoutSessions.map(s => s.id), 'identificativi sessione');
+    unique(data.calendarEvents.map(e => e.id), 'identificativi evento');
+    unique(data.nutritionPlans.map(p => p.id), 'identificativi piano alimentare');
+    unique(data.nutritionDays.map(d => d.dayKey), 'giornate alimentari');
+    unique(data.healthWorkouts.map(w => w.healthKitUUID), 'allenamenti Apple Salute');
+    if (data.healthWorkouts.some(w => !clean(w.healthKitUUID))) fail('Backup non valido: allenamento Apple Salute senza identificativo HealthKit.');
     const fresh = defaultState();
     const bSettings = data.settings || {};
     fresh.settings.dailyCalorieGoal = num(bSettings.dailyCalorieGoal, 0, 0);
@@ -744,8 +793,9 @@
       sourceName: clean(w.sourceName), sourceBundleID: clean(w.sourceBundleID), deviceName: clean(w.deviceName) || null, importedAt: normalizeISO(w.importedAt),
       heartRateSamples: (w.heartRateSamples || []).map(s => ({ id: clean(s.id) || uid(), timestamp: normalizeISO(s.timestamp), bpm: num(s.bpm, 0, 0) })),
     }));
+    const beforeImport = state;
     state = sanitizeState(fresh);
-    await persist();
+    try { await persist(); } catch (err) { state = beforeImport; throw err; }
     return {
       workoutPlans: fresh.workoutPlans.length, workoutSessions: fresh.workoutSessions.length, calendarEvents: fresh.calendarEvents.length,
       nutritionPlans: fresh.nutritionPlans.length, nutritionDays: fresh.nutritionDays.length, healthWorkouts: fresh.healthWorkouts.length,
@@ -755,7 +805,9 @@
   // MARK: Export CSV / JSON (stile server)
 
   function csvEscape(value) {
-    const s = value === null || value === undefined ? '' : String(value);
+    let s = value === null || value === undefined ? '' : String(value);
+    const stripped = s.replace(/^[ \t\r\n\v\f]+/, '');
+    if (/^[=+\-@]/.test(stripped) && !/^-\d+(,\d+)?$/.test(stripped)) s = "'" + s;
     return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }
   function csvBytes(rows) {
@@ -792,10 +844,10 @@
     all.push(['workoutHistory', 'Storico_allenamenti', wh]);
     const hs = [['ID_HealthKit', 'Tipo_attivita', 'Codice_tipo', 'Inizio', 'Fine', 'Durata_min', 'Calorie_attive_kcal', 'Distanza_m', 'Tipo_distanza', 'FC_media_bpm', 'FC_massima_bpm', 'Campioni_FC', 'Fonte', 'Bundle_fonte', 'Dispositivo', 'Importato_il']];
     for (const w of snap.healthWorkouts) hs.push([w.healthKitUUID, w.activityName, w.activityTypeRaw, fileDt(w.startDate), fileDt(w.endDate), ncell((w.durationSeconds || 0) / 60, 2), ncell(w.activeEnergyKcal), ncell(w.distanceMeters), w.distanceTypeName || '', ncell(w.averageHeartRate), ncell(w.maxHeartRate), (w.heartRateSamples || []).length, w.sourceName || '', w.sourceBundleID || '', w.deviceName || '', fileDt(w.importedAt)]);
-    all.push(['healthWorkouts', 'Apple_Watch_allenamenti', hs]);
+    all.push(['healthWorkouts', 'Apple_Salute_allenamenti', hs]);
     const hsample = [['ID_HealthKit', 'Tipo_attivita', 'Inizio_allenamento', 'Timestamp_campione', 'Frequenza_cardiaca_bpm']];
     for (const w of snap.healthWorkouts) for (const s of [...(w.heartRateSamples || [])].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))) hsample.push([w.healthKitUUID, w.activityName, fileDt(w.startDate), fileDt(s.timestamp), ncell(s.bpm)]);
-    all.push(['healthSamples', 'Apple_Watch_frequenza_cardiaca', hsample]);
+    all.push(['healthSamples', 'Apple_Salute_frequenza_cardiaca', hsample]);
     const np = [['Piano', 'Descrizione_piano', 'Note_piano', 'Pasto', 'Note_pasto', 'Alimento', 'Quantita', 'Unita', 'Calorie_kcal', 'Proteine_g', 'Carboidrati_g', 'Grassi_g', 'Note_alimento']];
     for (const p of snap.nutritionPlans) { const meals = sortedByOrder(p.meals); if (!meals.length) np.push([p.name, p.planDescription, p.notes, '', '', '', '', '', '', '', '', '', '']); for (const m of meals) { const items = sortedByOrder(m.items); if (!items.length) np.push([p.name, p.planDescription, p.notes, m.name, m.notes, '', '', '', '', '', '', '', '']); for (const it of items) np.push([p.name, p.planDescription, p.notes, m.name, m.notes, it.name, ncell(it.quantity, 2), it.unit, ncell(it.calories), ncell(it.protein), ncell(it.carbs), ncell(it.fat), it.notes]); } }
     all.push(['nutritionPlans', 'Piani_alimentari', np]);
@@ -814,16 +866,16 @@
     const range = { start: earliestDate(snap) || todayStr(), end: addDays(todayStr(), 1) };
     const tr = trainingSummary(snap.workoutSessions, snap.calendarEvents, snap.healthWorkouts, range);
     const he = healthSummary(snap.healthWorkouts, range);
-    const st = [['Periodo', 'Inizio', 'Fine', 'Allenamenti_in_app', 'Durata_in_app_min', 'Volume_in_app_kg', 'Allenamenti_Apple_Watch', 'Durata_Apple_Watch_min']];
+    const st = [['Periodo', 'Inizio', 'Fine', 'Allenamenti_in_app', 'Durata_in_app_min', 'Volume_in_app_kg', 'Allenamenti_Apple_Watch', 'Durata_Apple_Salute_min']];
     for (const b of tr.buckets) st.push([b.label, b.start, addDays(b.end, -1), b.appCount, ncell(b.appDuration / 60, 2), b.volume > 0 ? ncell(b.volume) : '', b.healthCount, ncell(b.healthDuration / 60, 2)]);
     st.push(['TOTALE', range.start, addDays(range.end, -1), tr.sessions.length, ncell(tr.totalDuration / 60, 2), tr.hasVolumeData ? ncell(tr.totalVolume) : '', tr.healthCount, ncell(tr.healthDuration / 60, 2)]);
     st.push([]); st.push(['Riepilogo', 'Valore']); st.push(['Periodo statistica', `${range.start} – ${addDays(range.end, -1)}`]);
     st.push(['Eventi completati', tr.completedEvents]); st.push(['Eventi programmati (non ancora completati)', tr.pendingEvents]); st.push(['Eventi saltati', tr.skippedEvents]); st.push(['Eventi totali', tr.totalEvents]);
     st.push(['Aderenza al piano (%)', tr.adherence !== null ? ncell(tr.adherence * 100) : '']); st.push(['Serie completate', tr.completedSets]); st.push(['Ripetizioni totali', tr.totalReps]);
     st.push(['Volume totale (kg)', tr.hasVolumeData ? ncell(tr.totalVolume) : '']); st.push(['Durata allenamenti in app (min)', ncell(tr.totalDuration / 60, 2)]);
-    st.push(['Allenamenti Apple Watch', he.totalCount]); st.push(['Durata Apple Watch (min)', ncell(he.totalDuration / 60, 2)]);
-    st.push(['Calorie attive Apple Watch (kcal)', he.activeEnergyCount ? ncell(he.totalActiveEnergy) : '']); st.push(['Distanza Apple Watch (m)', he.distanceCount ? ncell(he.totalDistanceMeters) : '']);
-    st.push(['Frequenza cardiaca media Apple Watch (bpm)', ncell(he.averageHeartRate)]);
+    st.push(['Allenamenti Apple Salute', he.totalCount]); st.push(['Durata Apple Salute (min)', ncell(he.totalDuration / 60, 2)]);
+    st.push(['Calorie attive Apple Salute (kcal)', he.activeEnergyCount ? ncell(he.totalActiveEnergy) : '']); st.push(['Distanza Apple Salute (m)', he.distanceCount ? ncell(he.totalDistanceMeters) : '']);
+    st.push(['Frequenza cardiaca media Apple Salute (bpm)', ncell(he.averageHeartRate)]);
     all.push(['statsTraining', 'Statistiche_allenamento', st]);
 
     const se = [['Esercizio', 'Data', 'Scheda', 'Serie_completate', 'Ripetizioni_totali', 'Carico_massimo_kg', 'Volume_kg']];

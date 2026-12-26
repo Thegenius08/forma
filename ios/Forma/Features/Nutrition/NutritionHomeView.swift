@@ -18,7 +18,7 @@ struct NutritionHomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
-                .background(Theme.background)
+                .background(Theme.ambientBackground)
 
                 switch router.nutritionSection {
                 case .plans:
@@ -27,7 +27,7 @@ struct NutritionHomeView: View {
                     NutritionCalendarView()
                 }
             }
-            .background(Theme.background.ignoresSafeArea())
+            .background(Theme.ambientBackground)
             .navigationTitle("Alimentazione")
             .navigationBarTitleDisplayMode(.inline)
         }

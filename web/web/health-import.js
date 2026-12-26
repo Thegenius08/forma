@@ -327,8 +327,9 @@
 
       const info = activityInfo(activityType);
       const rawSource = attrs.sourceName || '';
-      const fallbackKey = [activityType, String(startMs), String(endMs), rawSource, durationSeconds.toFixed(3), String(workouts.length)].join('|');
+      const fallbackKey = [activityType, String(startMs), String(endMs), rawSource, durationSeconds.toFixed(3)].join('|');
       const providedUuid = externalUuid(attrs.uuid || metadata.HKExternalUUID || metadata.HKMetadataKeyExternalUUID || '');
+      if (providedUuid && seenUuids.has(providedUuid)) continue;
       let uuid = providedUuid || uuidFromString(fallbackKey);
       let attempt = 1;
       while (seenUuids.has(uuid)) uuid = uuidFromString(fallbackKey + '#' + (attempt++));
@@ -368,16 +369,18 @@
         if (byStart[mid]._startMs <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1;
       }
       if (idx < 0) continue;
-      let attached = false;
-      const minIndex = Math.max(0, idx - 24);
-      for (let j = idx; j >= minIndex; j--) {
+      // Attach each sample to one workout only: the most recently started
+      // workout containing it (the most specific in overlaps). Scan all
+      // earlier starts so a long workout is not hidden by many short ones.
+      let target = null;
+      for (let j = idx; j >= 0; j--) {
         const w = byStart[j];
-        if (t < w._startMs) continue;
-        if (t > w._endMs) continue;
-        w.heartRateSamples.push({ _ms: t, bpm });
-        attached = true;
+        if (t >= w._startMs && t <= w._endMs) { target = w; break; }
       }
-      if (attached) heartRateRecordsUsed++;
+      if (target) {
+        target.heartRateSamples.push({ _ms: t, bpm });
+        heartRateRecordsUsed++;
+      }
     }
 
     let sampleCount = 0;
@@ -392,24 +395,24 @@
         if (max === null || bpm > max) max = bpm;
         return { id: uid(), timestamp: isoZ(sample._ms), bpm };
       });
-      if (w.heartRateSamples.length) {
-        w.averageHeartRate = roundTo(sum / w.heartRateSamples.length, 2);
-        w.maxHeartRate = roundTo(max, 2);
-      } else {
-        w.averageHeartRate = w._statAvgHr !== null ? roundTo(w._statAvgHr, 2) : null;
-        w.maxHeartRate = w._statMaxHr !== null ? roundTo(w._statMaxHr, 2) : null;
-      }
+      const sampleAvg = w.heartRateSamples.length ? sum / w.heartRateSamples.length : null;
+      w.averageHeartRate = w._statAvgHr !== null ? roundTo(w._statAvgHr, 2) : (sampleAvg !== null ? roundTo(sampleAvg, 2) : null);
+      const maxCandidates = [w._statMaxHr, max].filter(v => v !== null && v !== undefined);
+      w.maxHeartRate = maxCandidates.length ? roundTo(Math.max(...maxCandidates), 2) : null;
       if (w.averageHeartRate !== null || w.maxHeartRate !== null) heartRateWorkouts++;
       sampleCount += w.heartRateSamples.length;
       delete w._startMs; delete w._endMs; delete w._statAvgHr; delete w._statMaxHr;
     }
 
     workouts.sort((a, b) => new Date(b.startDate) - new Date(a.startDate));
-    const starts = workouts.map(w => new Date(w.startDate).getTime());
-    const ends = workouts.map(w => new Date(w.endDate).getTime());
+    let periodStartMs = Infinity, periodEndMs = -Infinity;
+    for (const w of workouts) {
+      periodStartMs = Math.min(periodStartMs, new Date(w.startDate).getTime());
+      periodEndMs = Math.max(periodEndMs, new Date(w.endDate).getTime());
+    }
     return {
       workouts, workoutCount: workouts.length, sampleCount, heartRateWorkouts, heartRateRecordsUsed,
-      periodStart: isoZ(Math.min(...starts)), periodEnd: isoZ(Math.max(...ends)),
+      periodStart: isoZ(periodStartMs), periodEnd: isoZ(periodEndMs),
       withEnergyCount: workouts.filter(w => w.activeEnergyKcal !== null).length,
       withDistanceCount: workouts.filter(w => w.distanceMeters !== null).length
     };
@@ -431,6 +434,7 @@
 
   async function parseFile(file) {
     if (!file) throw new Error('Nessun file selezionato.');
+    if (file.size && file.size > 150 * 1024 * 1024) throw new Error('Il file Apple Salute è troppo grande (massimo 150 MB).');
     const name = file.name || '';
     const buffer = await readBuffer(file);
     const bytes = new Uint8Array(buffer);
@@ -439,8 +443,16 @@
       const lib = window.fflate;
       if (!lib || typeof lib.unzipSync !== 'function') throw new Error('Libreria ZIP non caricata: impossibile leggere export.zip.');
       let files;
+      let exportEntries = 0;
+      let decompressedBytes = 0;
       try {
-        files = lib.unzipSync(bytes, { filter: f => /(^|\/)export\.xml$/i.test(f.name || '') });
+        files = lib.unzipSync(bytes, { filter: f => {
+          if (!/(^|\/)export\.xml$/i.test(f.name || '')) return false;
+          exportEntries++;
+          decompressedBytes += Number(f.originalSize || 0);
+          if (exportEntries > 4 || decompressedBytes > 512 * 1024 * 1024) throw new Error('archivio troppo grande o con troppi export.xml');
+          return true;
+        } });
       } catch (err) {
         throw new Error('Impossibile decomprimere il file ZIP di Apple Salute: ' + (err && err.message ? err.message : 'archivio non valido') + '.');
       }
@@ -448,6 +460,7 @@
       if (!names.length) {
         throw new Error('Nel file ZIP non è stato trovato export.xml di Apple Salute. Seleziona il file export.zip creato da Salute oppure export.xml estratto.');
       }
+      if (files[names[0]].length > 512 * 1024 * 1024) throw new Error('Il file export.xml è troppo grande.');
       xml = new TextDecoder('utf-8').decode(files[names[0]]);
     } else if (/\.zip$/i.test(name)) {
       throw new Error('Il file ha estensione .zip ma non è un archivio ZIP valido.');

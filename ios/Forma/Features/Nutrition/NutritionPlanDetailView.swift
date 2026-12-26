@@ -36,7 +36,7 @@ struct NutritionPlanDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.ambientBackground)
         .navigationTitle("Piano alimentare")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -384,7 +384,7 @@ struct AssignPlanSheet: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.ambientBackground)
         .navigationTitle("Assegna a un giorno")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
