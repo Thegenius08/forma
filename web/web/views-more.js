@@ -676,7 +676,7 @@ function renderSettings() {
       </section>
 
       <section class="card stack">
-        <div class="row top"><div class="icon-tile blue">${icon('info', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Informazioni e note</h2><div class="small muted" style="margin-top:2px">FormaWeb ${esc(D()?.meta?.version || '1.4.0')} · ${staticMode ? 'Web app nel browser' : 'Web app locale per Windows'}</div></div></div>
+        <div class="row top"><div class="icon-tile blue">${icon('info', 21)}</div><div class="grow"><h2 style="font-size:17px;font-weight:800">Informazioni e note</h2><div class="small muted" style="margin-top:2px">FormaWeb ${esc(D()?.meta?.version || '1.6.0')} · ${staticMode ? 'Web app nel browser' : 'Web app locale per Windows'}</div></div></div>
         <div class="info-box blue">${icon('info', 17)}<span>${staticMode ? 'FormaWeb è la versione web dell\'app iOS Forma: i dati restano nel browser del dispositivo e non vengono inviati a server esterni.' : 'FormaWeb è la versione web locale dell\'app iOS Forma: si apre nel browser tramite un eseguibile Windows e salva i dati solo sul PC.'} Non fornisce prescrizioni mediche o nutrizionali e non stima valori mancanti.</span></div>
         <p class="hint">I valori nutrizionali sono quelli inseriti manualmente. Le statistiche descrivono i dati registrati e non implicano rapporti di causa-effetto tra alimentazione e prestazioni. In caso di dubbi su salute, alimentazione o allenamento rivolgiti a un professionista qualificato.</p>
         ${staticMode ? '' : `<button type="button" class="btn ghost sm" style="align-self:flex-start" data-act="shutdownApp">${icon('x', 14)} Chiudi FormaWeb</button>`}

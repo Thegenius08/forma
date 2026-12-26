@@ -164,7 +164,7 @@ struct AboutView: View {
                     SectionHeader(title: "Cosa non fa Forma")
                     aboutRow(symbol: "cross.case.fill", tint: Theme.skipped, title: "Nessuna prescrizione medica o nutrizionale", text: "I piani alimentari e gli obiettivi sono promemoria personali. Forma non fornisce diagnosi, terapie o consigli medici e non sostituisce un professionista qualificato.")
                     Divider().overlay(Theme.separator)
-                    aboutRow(symbol: "carrot.fill", tint: Theme.nutrition, title: "Nessun database nutrizionale esterno", text: "Calorie e macronutrienti sono quelli inseriti manualmente dall'utente. Forma non stima, non inventa e non completa automaticamente i valori mancanti.")
+                    aboutRow(symbol: "carrot.fill", tint: Theme.nutrition, title: "Nessun database nutrizionale esterno", text: "Calorie e macronutrienti manuali restano quelli inseriti dall'utente. Il riconoscimento da foto propone una stima locale da verificare e correggere prima di salvarla; Forma non completa automaticamente altri valori mancanti.")
                     Divider().overlay(Theme.separator)
                     aboutRow(symbol: "applewatch", tint: Theme.health, title: "Nessuna stima dei dati Apple Watch", text: "Gli allenamenti importati mostrano solo i parametri effettivamente disponibili in Apple Salute. Se un dato non è registrato viene indicato come non disponibile o non registrato.")
                     Divider().overlay(Theme.separator)

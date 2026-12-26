@@ -16,7 +16,7 @@ App iOS nativa in italiano per gestire schede di allenamento, calendario, piani 
 3. Verificare che la capability HealthKit sia presente (è già configurata tramite `Forma.entitlements` e `NSHealthShareUsageDescription`).
 4. Eseguire su iPhone. Al primo avvio l'app crea l'archivio SwiftData locale.
 
-Il target `FormaTests` contiene test unitari XCTest (filtri data, bucket, bozze alimentari, analisi allenamento/esercizi/alimentazione, round-trip JSON). Eseguire con Product > Test (⌘U) su macOS.
+Il target `FormaTests` contiene 13 test unitari XCTest (filtri data, bucket, bozze alimentari, analisi allenamento/esercizi/alimentazione, round-trip JSON, riconoscimento alimenti, CSV sicuro, aderenza e riassegnazione piano). Eseguire con Product > Test (⌘U) su macOS.
 
 ## Funzionalità
 

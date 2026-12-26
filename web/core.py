@@ -245,7 +245,7 @@ def snapshot(conn) -> dict:
 
     return {
         "meta": {
-            "app": "FormaWeb", "version": "1.4.0", "platform": "windows-web",
+            "app": "FormaWeb", "version": "1.6.0", "platform": "windows-web",
             "backupSchemaVersion": 1, "today": db.today_local(),
             "healthAvailable": False, "healthImported": len(health_workouts),
             "storagePath": str(db.db_path()),
@@ -812,14 +812,19 @@ def _assign_plan(conn, p):
         raise ActionError("Il piano non contiene pasti. Aggiungine almeno uno prima di assegnarlo.")
     day = _ensure_day(conn, date_str)
     now = db.now_utc_iso()
+    old_planned = conn.execute("SELECT id, name FROM planned_meals WHERE day_key = ? ORDER BY order_index, rowid", (day["day_key"],)).fetchall()
+    linked = conn.execute("SELECT id, planned_meal_id FROM consumed_meals WHERE day_key = ? AND planned_meal_id IS NOT NULL", (day["day_key"],)).fetchall()
+    old_name_by_id = {row["id"]: _clean(row["name"]).casefold() for row in old_planned}
     conn.execute("UPDATE consumed_meals SET planned_meal_id = NULL WHERE day_key = ?", (day["day_key"],))
     conn.execute("DELETE FROM planned_meals WHERE day_key = ?", (day["day_key"],))
     conn.execute(
         "UPDATE nutrition_days SET date = ?, plan_id = ?, plan_name_snapshot = ?, updated_at = ? WHERE day_key = ?",
         (date_str, plan["id"], plan["name"], now, day["day_key"]),
     )
+    new_ids_by_name = {}
     for meal_idx, meal in enumerate(meals):
         new_meal_id = db.new_id()
+        new_ids_by_name.setdefault(_clean(meal["name"]).casefold(), []).append(new_meal_id)
         conn.execute(
             "INSERT INTO planned_meals (id, day_key, name, notes, order_index) VALUES (?, ?, ?, ?, ?)",
             (new_meal_id, day["day_key"], meal["name"], meal["notes"], meal_idx),
@@ -831,6 +836,15 @@ def _assign_plan(conn, p):
                 "calories": item["calories"], "protein": item["protein"], "carbs": item["carbs"], "fat": item["fat"],
                 "notes": item["notes"], "order_index": item_idx,
             })
+    # Preserve the link for meals already consumed when the new plan has a
+    # meal with the same name; otherwise the consumed meal becomes an extra.
+    used_new_ids = set()
+    for row in linked:
+        candidates = new_ids_by_name.get(old_name_by_id.get(row["planned_meal_id"], ""), [])
+        target = next((candidate for candidate in candidates if candidate not in used_new_ids), None)
+        if target:
+            used_new_ids.add(target)
+            conn.execute("UPDATE consumed_meals SET planned_meal_id = ? WHERE id = ?", (target, row["id"]))
     return {"dayKey": day["day_key"]}
 
 
@@ -853,7 +867,9 @@ def _save_planned_meal(conn, p):
     day = _ensure_day(conn, date_str, day_key or None)
     meal = _validate_meal({"name": p.get("name"), "notes": p.get("notes"), "items": p.get("items") or []})
     meal_id = _clean(p.get("mealID") or p.get("id"))
-    existing = conn.execute("SELECT * FROM planned_meals WHERE id = ?", (meal_id,)).fetchone() if meal_id else None
+    existing = conn.execute("SELECT * FROM planned_meals WHERE id = ? AND day_key = ?", (meal_id, day["day_key"])).fetchone() if meal_id else None
+    if meal_id and existing is None and conn.execute("SELECT 1 FROM planned_meals WHERE id = ?", (meal_id,)).fetchone():
+        raise ActionError("Pasto previsto non trovato in questa giornata.")
     now = db.now_utc_iso()
     if existing:
         conn.execute("UPDATE planned_meals SET name = ?, notes = ? WHERE id = ?", (meal["name"], meal["notes"], meal_id))
@@ -926,10 +942,12 @@ def _save_consumed_meal(conn, p):
     day = _ensure_day(conn, date_str, day_key or None)
     meal = _validate_meal({"name": p.get("name"), "notes": p.get("notes"), "items": p.get("items") or []})
     meal_id = _clean(p.get("mealID") or p.get("id"))
-    existing = conn.execute("SELECT * FROM consumed_meals WHERE id = ?", (meal_id,)).fetchone() if meal_id else None
+    existing = conn.execute("SELECT * FROM consumed_meals WHERE id = ? AND day_key = ?", (meal_id, day["day_key"])).fetchone() if meal_id else None
+    if meal_id and existing is None and conn.execute("SELECT 1 FROM consumed_meals WHERE id = ?", (meal_id,)).fetchone():
+        raise ActionError("Pasto consumato non trovato in questa giornata.")
     now = db.now_utc_iso()
     if existing:
-        conn.execute("UPDATE consumed_meals SET name = ?, notes = ?, consumed_at = ? WHERE id = ?", (meal["name"], meal["notes"], now, meal_id))
+        conn.execute("UPDATE consumed_meals SET name = ?, notes = ? WHERE id = ?", (meal["name"], meal["notes"], meal_id))
         conn.execute("DELETE FROM consumed_foods WHERE meal_id = ?", (meal_id,))
     else:
         meal_id = meal_id or db.new_id()
@@ -1006,8 +1024,9 @@ def _merge_health_workouts(conn, p):
         if uuid not in existing:
             other = fingerprint.get(fp)
             if other and other != uuid:
-                skipped += 1
-                continue
+                # Same workout re-exported with a synthetic/different UUID:
+                # update the existing record instead of dropping newer data.
+                uuid = other
         values = (
             _int(raw.get("activityTypeRaw"), 0), name, _clean(raw.get("symbolName")) or "figure.mixed.cardio",
             start_at, end_at, _num(raw.get("durationSeconds"), 0, 0),
@@ -1021,10 +1040,11 @@ def _merge_health_workouts(conn, p):
         )
         if uuid in existing:
             conn.execute(
-                "UPDATE health_workouts SET activity_type_raw = ?, activity_name = ?, symbol_name = ?, start_at = ?, end_at = ?, duration_seconds = ?, active_energy_kcal = ?, distance_meters = ?, distance_type_name = ?, average_heart_rate = ?, max_heart_rate = ?, source_name = ?, source_bundle_id = ?, device_name = ?, imported_at = ? WHERE healthkit_uuid = ?",
+                "UPDATE health_workouts SET activity_type_raw = ?, activity_name = ?, symbol_name = ?, start_at = ?, end_at = ?, duration_seconds = ?, active_energy_kcal = COALESCE(?, active_energy_kcal), distance_meters = COALESCE(?, distance_meters), distance_type_name = COALESCE(?, distance_type_name), average_heart_rate = COALESCE(?, average_heart_rate), max_heart_rate = COALESCE(?, max_heart_rate), source_name = ?, source_bundle_id = ?, device_name = COALESCE(?, device_name), imported_at = ? WHERE healthkit_uuid = ?",
                 values + (uuid,),
             )
-            conn.execute("DELETE FROM heart_rate_samples WHERE workout_uuid = ?", (uuid,))
+            if raw.get("heartRateSamples"):
+                conn.execute("DELETE FROM heart_rate_samples WHERE workout_uuid = ?", (uuid,))
             updated += 1
         else:
             conn.execute(
@@ -1040,9 +1060,12 @@ def _merge_health_workouts(conn, p):
             bpm = _num(sample.get("bpm"), 0, 0)
             if bpm <= 0:
                 continue
+            sample_id = _new_id(sample.get("id"))
+            if conn.execute("SELECT 1 FROM heart_rate_samples WHERE id = ?", (sample_id,)).fetchone():
+                sample_id = db.new_id()
             conn.execute(
                 "INSERT INTO heart_rate_samples (id, workout_uuid, timestamp, bpm) VALUES (?, ?, ?, ?)",
-                (_new_id(sample.get("id")), uuid, db.normalize_utc(sample.get("timestamp")), bpm),
+                (sample_id, uuid, db.normalize_utc(sample.get("timestamp")), bpm),
             )
             samples += 1
     return {"added": added, "updated": updated, "skipped": skipped, "total": added + updated, "samples": samples}

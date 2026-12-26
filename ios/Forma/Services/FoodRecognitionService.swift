@@ -60,8 +60,7 @@ struct FoodRecognitionCandidate: Identifiable, Equatable, Sendable {
         draft.protein = (estimate.protein * 10).rounded() / 10
         draft.carbs = (estimate.carbs * 10).rounded() / 10
         draft.fat = (estimate.fat * 10).rounded() / 10
-        let percent = Int((reliability * 100).rounded())
-        draft.notes = "Stima da foto (affidabilità \(reliabilityLabel.lowercased()), circa \(percent)%): verifica alimento, quantità e valori."
+        draft.notes = "Stima da foto (indice di affidabilità \(reliabilityLabel.lowercased())): verifica alimento, quantità e valori."
         return draft
     }
 }

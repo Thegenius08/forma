@@ -58,6 +58,12 @@ enum NutritionScheduler {
         day.planNameSnapshot = plan.name
 
         let oldMeals = day.plannedMeals
+        let oldNameByID = Dictionary(uniqueKeysWithValues: oldMeals.map { ($0.id, $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) })
+        let linkedConsumed = day.consumedMeals.compactMap { consumed -> (ConsumedMeal, String)? in
+            guard let plannedID = consumed.plannedMealID, let oldName = oldNameByID[plannedID] else { return nil }
+            return (consumed, oldName)
+        }
+        for consumed in day.consumedMeals { consumed.plannedMealID = nil }
         day.plannedMeals.removeAll()
         for old in oldMeals {
             context.delete(old)
@@ -86,12 +92,22 @@ enum NutritionScheduler {
                 )
             }
         }
+        var usedNewIDs = Set<UUID>()
+        for (consumed, oldName) in linkedConsumed {
+            if let target = day.plannedMeals.first(where: {
+                $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == oldName && !usedNewIDs.contains($0.id)
+            }) {
+                consumed.plannedMealID = target.id
+                usedNewIDs.insert(target.id)
+            }
+        }
         day.updatedAt = Date()
         try save(context)
         return day
     }
 
     static func removePlan(from day: NutritionDay, context: ModelContext) throws {
+        for consumed in day.consumedMeals { consumed.plannedMealID = nil }
         let oldMeals = day.plannedMeals
         day.plannedMeals.removeAll()
         for old in oldMeals {
@@ -216,7 +232,6 @@ enum NutritionScheduler {
 
     static func updateConsumedMeal(_ meal: ConsumedMeal, draft: MealDraft, context: ModelContext) throws {
         meal.apply(draft, context: context)
-        meal.consumedAt = Date()
         meal.day?.updatedAt = Date()
         try save(context)
     }

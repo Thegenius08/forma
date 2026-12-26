@@ -229,6 +229,61 @@ final class FormaCoreTests: XCTestCase {
         XCTAssertEqual(restoredPlan.sortedExercises.first?.targetReps, 8)
     }
 
+    // MARK: Hardening 1.6.0
+
+    func testCSVFormulaInjectionNeutralizedButNegativeNumberKept() {
+        XCTAssertEqual(CSVExporter.sanitizedCell("=2+2"), "'=2+2")
+        XCTAssertEqual(CSVExporter.sanitizedCell("+cmd"), "'+cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("-cmd"), "'-cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("@cmd"), "'@cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("\t=cmd"), "'\t=cmd")
+        XCTAssertEqual(CSVExporter.sanitizedCell("-1,5"), "-1,5")
+        XCTAssertEqual(CSVExporter.sanitizedCell("Pasta"), "Pasta")
+    }
+
+    @MainActor
+    func testTrainingAdherenceIgnoresFutureScheduledEvents() async throws {
+        let today = try XCTUnwrap(AppCalendar.date(fromDayKey: "2026-06-10"))
+        let completed = CalendarEvent(date: today, kind: .completed, planNameSnapshot: "Upper")
+        let future = CalendarEvent(date: AppCalendar.addingDays(7, to: today), kind: .scheduled, planNameSnapshot: "Lower")
+        let summary = TrainingAnalytics.compute(
+            sessions: [],
+            events: [completed, future],
+            healthWorkouts: [],
+            interval: AppCalendar.monthInterval(containing: today),
+            now: today
+        )
+        XCTAssertEqual(summary.adherenceFraction ?? 0, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(summary.dueEvents, 1)
+    }
+
+    @MainActor
+    func testAssignPlanPreservesConsumedLinkByMealName() async throws {
+        let schema = Schema([
+            WorkoutPlan.self, WorkoutExercise.self, CalendarEvent.self, WorkoutSession.self,
+            PerformedExercise.self, PerformedSet.self, NutritionPlan.self, MealTemplate.self,
+            FoodItem.self, NutritionDay.self, PlannedMeal.self, PlannedFood.self,
+            ConsumedMeal.self, ConsumedFood.self, UserSettings.self, HealthWorkout.self,
+            HeartRateSample.self
+        ])
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [configuration])
+        let context = container.mainContext
+        let plan = NutritionPlan(name: "Piano")
+        let meal = MealTemplate(name: "Pranzo", orderIndex: 0)
+        meal.items = [FoodItem(name: "Pasta", quantity: 100, unit: "g", calories: 350, protein: 12, carbs: 70, fat: 1, orderIndex: 0)]
+        plan.meals = [meal]
+        context.insert(plan)
+        try context.save()
+
+        let date = try XCTUnwrap(AppCalendar.date(fromDayKey: "2026-06-10"))
+        let day = try NutritionScheduler.assign(plan: plan, to: date, context: context)
+        let planned = try XCTUnwrap(day.plannedMeals.first)
+        _ = try NutritionScheduler.markConsumed(planned, context: context)
+        let reassigned = try NutritionScheduler.assign(plan: plan, to: date, context: context)
+        XCTAssertEqual(reassigned.consumedMeals.first?.plannedMealID, reassigned.plannedMeals.first?.id)
+    }
+
     // MARK: Riconoscimento alimenti
 
     func testFoodRecognitionCatalogMatchesWebArchive() {

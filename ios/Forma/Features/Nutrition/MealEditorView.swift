@@ -587,10 +587,10 @@ private struct FoodRecognitionResultView: View {
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(Formatters.percent(candidate.reliability))
-                        .font(.headline.monospacedDigit())
+                    Text(candidate.reliabilityLabel)
+                        .font(.headline)
                         .foregroundStyle(isSelected ? Theme.nutrition : Color.secondary)
-                    Text("affidabilità \(candidate.reliabilityLabel.lowercased())")
+                    Text("indice di affidabilità")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -609,7 +609,7 @@ private struct FoodRecognitionResultView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(candidate.name), affidabilità \(candidate.reliabilityLabel), \(Formatters.percent(candidate.reliability))")
+        .accessibilityLabel("\(candidate.name), indice di affidabilità \(candidate.reliabilityLabel)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

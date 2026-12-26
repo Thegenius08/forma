@@ -203,12 +203,14 @@ struct TrainingAnalyticsSummary {
     let pendingEvents: Int
     let skippedEvents: Int
     let totalEvents: Int
+    let dueEvents: Int
+    let dueCompletedEvents: Int
     let healthCount: Int
     let healthDuration: TimeInterval
 
     var adherenceFraction: Double? {
-        guard totalEvents > 0 else { return nil }
-        return Double(completedEvents) / Double(totalEvents)
+        guard dueEvents > 0 else { return nil }
+        return Double(dueCompletedEvents) / Double(dueEvents)
     }
 
     private var intervalDays: Double {
@@ -236,7 +238,8 @@ enum TrainingAnalytics {
         sessions: [WorkoutSession],
         events: [CalendarEvent],
         healthWorkouts: [HealthWorkout],
-        interval: DateInterval
+        interval: DateInterval,
+        now: Date = Date()
     ) -> TrainingAnalyticsSummary {
         let completed = sessions
             .filter { $0.completedAt != nil && AnalyticsDate.isIn($0.startDate, interval) }
@@ -274,6 +277,9 @@ enum TrainingAnalytics {
         let completedEvents = periodEvents.filter { $0.kind == .completed }.count
         let pendingEvents = periodEvents.filter { $0.kind == .scheduled }.count
         let skippedEvents = periodEvents.filter { $0.kind == .skipped }.count
+        let today = AppCalendar.startOfDay(now)
+        let dueEvents = periodEvents.filter { !($0.kind == .scheduled && AppCalendar.startOfDay($0.date) > today) }
+        let dueCompletedEvents = dueEvents.filter { $0.kind == .completed }.count
 
         return TrainingAnalyticsSummary(
             interval: interval,
@@ -291,13 +297,15 @@ enum TrainingAnalytics {
             pendingEvents: pendingEvents,
             skippedEvents: skippedEvents,
             totalEvents: periodEvents.count,
+            dueEvents: dueEvents.count,
+            dueCompletedEvents: dueCompletedEvents,
             healthCount: periodHealth.count,
             healthDuration: periodHealth.reduce(0) { $0 + $1.durationSeconds }
         )
     }
 }
 
-// MARK: - Analisi Apple Watch / Apple Salute
+// MARK: - Analisi Apple Salute
 
 struct HealthBucketStat: Identifiable, Hashable, Sendable, TimeBucketRepresentable {
     let id: String
@@ -711,7 +719,7 @@ struct NutritionAnalyticsSummary {
 
 @MainActor
 enum NutritionAnalytics {
-    static func compute(days: [NutritionDay], interval: DateInterval) -> NutritionAnalyticsSummary {
+    static func compute(days: [NutritionDay], interval: DateInterval, now: Date = Date()) -> NutritionAnalyticsSummary {
         let periodDays = days
             .filter { AnalyticsDate.isIn($0.date, interval) }
             .sorted { $0.date < $1.date }
@@ -724,17 +732,19 @@ enum NutritionAnalytics {
         for day in periodDays {
             let recorded = day.recordedConsumedMeals
             let plannedIDs = Set(day.plannedMeals.map(\.id))
-            let plannedConsumed = day.consumedMeals.filter { meal in
-                guard let plannedID = meal.plannedMealID else { return false }
-                return plannedIDs.contains(plannedID)
-            }.count
+            let plannedConsumed = Set(day.consumedMeals.compactMap { meal -> UUID? in
+                guard let plannedID = meal.plannedMealID, plannedIDs.contains(plannedID) else { return nil }
+                return plannedID
+            }).count
             let unplanned = recorded.filter { meal in
                 guard let plannedID = meal.plannedMealID else { return true }
                 return !plannedIDs.contains(plannedID)
             }.count
 
-            plannedMealsTotal += day.plannedMeals.count
-            plannedConsumedTotal += plannedConsumed
+            if AppCalendar.startOfDay(day.date) <= AppCalendar.startOfDay(now) || plannedConsumed > 0 {
+                plannedMealsTotal += day.plannedMeals.count
+                plannedConsumedTotal += plannedConsumed
+            }
             unplannedTotal += unplanned
 
             guard !recorded.isEmpty else { continue }
