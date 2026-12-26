@@ -33,7 +33,7 @@ enum CSVExporter {
 
     /// Neutralizes spreadsheet formula/DDE injection in user text while
     /// keeping legitimate negative numbers numeric.
-    static func sanitizedCell(_ field: String) -> String {
+    nonisolated static func sanitizedCell(_ field: String) -> String {
         let stripped = field.drop(while: { $0 == " " || $0 == "\t" || $0 == "\r" || $0 == "\n" })
         guard let first = stripped.first, "=+-@".contains(first) else { return field }
         if first == "-" {

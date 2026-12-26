@@ -416,7 +416,6 @@ enum FoodRecognitionService {
         .init(id: "ciambella", name: "Ciambella", category: "Dolci e colazione", caloriesPer100g: 452, proteinPer100g: 5, carbsPer100g: 51, fatPer100g: 25, defaultPortionGrams: 70, aliases: ["doughnut", "donut", "donuts"]),
         .init(id: "popcorn", name: "Popcorn", category: "Dolci e colazione", caloriesPer100g: 387, proteinPer100g: 13, carbsPer100g: 78, fatPer100g: 4.5, defaultPortionGrams: 50, aliases: ["popcorn"]),
         .init(id: "taco_burrito", name: "Taco / burrito", category: "Fast food e internazionali", caloriesPer100g: 226, proteinPer100g: 9, carbsPer100g: 25, fatPer100g: 10, defaultPortionGrams: 250, aliases: ["breakfast burrito", "burrito", "tacos", "taco"]),
-        .init(id: "pollo_curry", name: "Pollo al curry", category: "Fast food e internazionali", caloriesPer100g: 170, proteinPer100g: 16, carbsPer100g: 8, fatPer100g: 8, defaultPortionGrams: 300, aliases: ["chicken curry", "curry"]),
-
+        .init(id: "pollo_curry", name: "Pollo al curry", category: "Fast food e internazionali", caloriesPer100g: 170, proteinPer100g: 16, carbsPer100g: 8, fatPer100g: 8, defaultPortionGrams: 300, aliases: ["chicken curry", "curry"])
     ]
 }

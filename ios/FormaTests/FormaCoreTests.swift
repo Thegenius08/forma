@@ -266,7 +266,7 @@ final class FormaCoreTests: XCTestCase {
             ConsumedMeal.self, ConsumedFood.self, UserSettings.self, HealthWorkout.self,
             HeartRateSample.self
         ])
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         let context = container.mainContext
         let plan = NutritionPlan(name: "Piano")
