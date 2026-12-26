@@ -255,25 +255,44 @@
     onProgress('analyzing');
     await new Promise(resolve => setTimeout(resolve, 30));
 
-    const clipInput = preprocessClip(img);
-    const foodInput = preprocessFood(img);
     const ort = loaded.ort;
-    let clipOutput;
-    let foodOutput;
-    try {
-      [clipOutput, foodOutput] = await Promise.all([
-        loaded.clipSession.run({ pixel_values: new ort.Tensor('float32', clipInput, [1, 3, CLIP_SIZE, CLIP_SIZE]) }),
-        loaded.foodSession.run({ pixel_values: new ort.Tensor('float32', foodInput, [1, 3, FOOD_SIZE, FOOD_SIZE]) }),
-      ]);
-    } catch (err) {
-      throw new Error(`Riconoscimento non riuscito: ${err && err.message ? err.message : 'errore del modello'}.`);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    const side = Math.min(width, height);
+    const views = [{ image: img, weight: 1.0 }, ...[0.84, 0.66].map((fraction, index) => {
+      const crop = document.createElement('canvas');
+      const cropSide = side * fraction;
+      crop.width = Math.round(cropSide); crop.height = Math.round(cropSide);
+      const ctx = crop.getContext('2d');
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, (width - cropSide) / 2, (height - cropSide) / 2, cropSide, cropSide, 0, 0, crop.width, crop.height);
+      return { image: crop, weight: index === 0 ? 0.88 : 0.72 };
+    })];
+    const merged = new Map();
+    for (const view of views) {
+      let clipOutput; let foodOutput;
+      try {
+        [clipOutput, foodOutput] = await Promise.all([
+          loaded.clipSession.run({ pixel_values: new ort.Tensor('float32', preprocessClip(view.image), [1, 3, CLIP_SIZE, CLIP_SIZE]) }),
+          loaded.foodSession.run({ pixel_values: new ort.Tensor('float32', preprocessFood(view.image), [1, 3, FOOD_SIZE, FOOD_SIZE]) }),
+        ]);
+      } catch (err) {
+        throw new Error(`Riconoscimento non riuscito: ${err && err.message ? err.message : 'errore del modello'}.`);
+      }
+      const clipEmbed = clipOutput.image_embeds || clipOutput[Object.keys(clipOutput)[0]];
+      const foodLogits = foodOutput.logits || foodOutput[Object.keys(foodOutput)[0]];
+      if (!clipEmbed?.data || !foodLogits?.data) throw new Error('Risposta del modello non valida.');
+      const results = fuseResults(rankFood(foodLogits.data), rankClip(clipEmbed, loaded.embeddings.labels, loaded.foodsById), loaded.foodsById);
+      for (const result of results) {
+        const current = merged.get(result.id) || { ...result, confidence: 0, views: 0 };
+        current.confidence += result.confidence * view.weight;
+        current.views += 1;
+        merged.set(result.id, current);
+      }
     }
-    const clipEmbed = clipOutput.image_embeds || clipOutput[Object.keys(clipOutput)[0]];
-    const foodLogits = foodOutput.logits || foodOutput[Object.keys(foodOutput)[0]];
-    if (!clipEmbed || !clipEmbed.data || !foodLogits || !foodLogits.data) throw new Error('Risposta del modello non valida.');
-    const clipAll = rankClip(clipEmbed, loaded.embeddings.labels, loaded.foodsById);
-    const foodResult = rankFood(foodLogits.data);
-    const results = fuseResults(foodResult, clipAll, loaded.foodsById);
+    const totalWeight = views.reduce((sum, view) => sum + view.weight, 0);
+    const results = [...merged.values()].sort((a, b) => b.confidence - a.confidence).slice(0, 3)
+      .map(result => ({ ...result, confidence: Math.min(0.99, result.confidence / totalWeight) }));
     if (!results.length) throw new Error('Nessun alimento riconoscibile configurato.');
     return results;
   }

@@ -394,6 +394,11 @@ enum FoodImagePickerSource: Identifiable {
         }
     }
 
+    /// `UIImagePickerController.isSourceTypeAvailable(_:)` is main-actor isolated,
+    /// so this lookup has to run on the main actor. It is only read from
+    /// `FoodImagePickerView.makeUIViewController(context:)`, which is already
+    /// main-actor isolated.
+    @MainActor
     var uiSource: UIImagePickerController.SourceType {
         switch self {
         case .camera:
